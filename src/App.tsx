@@ -27,6 +27,7 @@ import { dictationSupported, startDictation, stopDictation, useDictate } from ".
 import Uppy from "@uppy/core";
 import { CoverLetterEditor } from "./editor";
 import { BomGrid } from "./bomgrid";
+import { ErpRecord } from "./erp-record/ErpRecord";
 import { SKILLS, OUTPUTS, AGENT_ASK, AGENT_TALK, type OutCard, type Skill } from "./data";
 import { SkillRunSteps } from "./run-steps/SkillRunSteps";
 import { loadRuns, saveRun, statusLabel, type RunStatus } from "./runs";
@@ -711,19 +712,15 @@ export default function App() {
             <div className="stages">
             {skills.map((s, i) => {
               const isDone = i < doneCount || (i === skillIdx && phase === "done");
-              const st = isDone ? "" : i === skillIdx
-                ? phase === "review" ? "Final approval required" : `In progress - ${subIdx + 1} of ${s.subs.length} sub-skills`
-                : "Waiting";
               const isActive = !isDone && i === skillIdx;
               const cls = isDone ? "skill done" : isActive ? "skill active" : "skill";
               const Icon = ICONS[s.icon] || IconBolt;
               return (
                 <div key={s.n} className="stage-li">
                   <button className={cls + (expanded === i ? " open" : "")} onClick={() => setExpanded(expanded === i ? null : i)} aria-expanded={expanded === i}>
-                    <div className="dot">{isDone ? <IconCheck size={15} /> : <Icon size={15} />}{isActive && <span className="pulse" />}</div>
+                    <div className="dot"><Icon size={15} /></div>
                     <div className="tx">
                       <div className="nm">{s.name}</div>
-                      <div className="st">{isDone ? <span className="done-tick"><IconCircleCheckFilled size={15} /></span> : st}</div>
                       {FEAT.progressBar && i === skillIdx && phase !== "done" && (
                         <div className="pbar">{subIdx > 0 && <span style={{ width: `${(subIdx / s.subs.length) * 100}%` }} />}</div>
                       )}
@@ -846,7 +843,7 @@ export default function App() {
             <button className="iconbtn sm pane-swap" onClick={() => swapPane("right")} aria-label="Swap the output pane one place left" title="Swap pane left"><SwapIcon /></button>
             <IconBolt size={16} />
             <div><h2>Output</h2>
-              <div className="sub">{skill ? `${skill.name} - ${skill.subs[Math.min(subIdx, skill.subs.length - 1)].name}${phase === "review" ? " - approval" : ""}` : "What the agent produces lands here"}</div>
+              <div className="sub">{(skill ?? skills[Math.min(expanded ?? 0, skills.length - 1)]).name}{phase === "review" ? " - approval" : ""}</div>
             </div>
             <button className="iconbtn sm assistant-hide" style={{ marginLeft: "auto" }} onClick={() => setRightCollapsed(true)} aria-expanded={true} aria-label="Hide output" title="Hide output">
               <IconLayoutSidebarRightCollapse size={14} />
@@ -867,10 +864,6 @@ export default function App() {
                   ))}
                 </div>
                 )}
-                <div className="out-empty">
-                  <div className="oe-h">Nothing has run yet</div>
-                  <div className="oe-b">Ask a question, or open an agent in the rail. The record, the tables and the approval land here, and nothing is filed or sent until you approve.</div>
-                </div>
               </>
             )}
             {skill && FEAT.reviewPanel && skill.n <= 10 && phase === "running" && (
@@ -878,54 +871,7 @@ export default function App() {
               // one by one, Status Mark circles linked by a dotted line, green on done.
               <SkillRunSteps skillNo={skill.n} subIdx={subIdx} />
             )}
-            {skill && !(FEAT.reviewPanel && skill.n <= 10 && phase === "running") && skill.subs.map((sub, j) => {
-              const ss = subStatus(j);
-              if (phase === "done" && j === skill.subs.length - 1) return null;
-              if (FEAT.reviewPanel && phase === "review" && j === skill.subs.length - 1) {
-                const checks = REVIEW_CHECKS[skill.n] || [`${skill.name} output ready`, skill.hook.replace("Hook passes:", "Hook will pass:")];
-                const next = skillIdx < skills.length - 1 ? skills[skillIdx + 1].name : null;
-                return (
-                  <div className="rcard" key={sub.id}>
-                    <div className="rh"><div className="ri"><HumanGateIcon size={18} /></div>
-                      <div><h3>Ready for your review</h3><div className="rs">Nothing moves on until you approve</div></div></div>
-                    <div className="rb"><div className="rl">What you are confirming</div>
-                      {checks.map(c => <div className="rcheck" key={c}><span className="ci"><IconCheck size={14} /></span>{c}</div>)}</div>
-                    <div className="rf">
-                      <button className="rbtn" onClick={approve} title={next ? `Approve this output and start ${next}` : "Approve this output"}><IconCheck size={16} /> Approve</button>
-                    </div>
-                  </div>
-                );
-              }
-              if (ss === "wait") return null;
-              const chips: Record<string, string> = { run: "Running", wait: "Queued", review: "Review" };
-              return (
-                <div key={sub.id}>
-                  {sub.steps.map((stp, k) => {
-                    const st = ss === "done" ? "done" : ss === "review" ? (k === sub.steps.length - 1 ? "review" : "done") : k === 0 ? "run" : "wait";
-                    return (
-                      <div key={stp.name} className={"step" + (st === "done" ? " done" : st === "run" ? " run" : "")}>
-                        <div className="si">{st === "done" ? <IconCheck size={12} /> : stp.mode === "human" ? <HumanGateIcon size={13} /> : <img className="bull" src={bullHead} alt="Automated" />}</div>
-                        <div className="st-t"><div className="st-n">{sub.name}</div><div className="st-m">{stp.name}</div></div>
-                        {st !== "done" && <span className={"chip " + st}>{chips[st]}</span>}
-                      </div>
-                    );
-                  })}
-                  {/* Outputs land only when the sub-skill finishes (19 Nov 2026, per user): while it
-                      runs, the pane shows its steps with the Running state and no output cards yet. */}
-                  {ss !== "run" && (OUTPUTS[sub.id] || []).map((c: OutCard) => (
-                    <div className="ocard" key={c.title}>
-                      <h3><span className="oi">{(() => { const I = ICONS[c.icon] || IconFileSpreadsheet; return <I size={15} />; })()}</span>{c.title}</h3>
-                      {c.editor && <CoverLetterEditor content={c.editor} />}
-                      {c.grid && <BomGrid dark={theme === "dark"} columns={c.grid.columns} rows={c.grid.rows} plain />}
-                      {(c.rows || []).map(r => <div className="kv" key={r.k}><span className="k">{r.k}</span><span className="v" style={r.tone ? { color: `var(--${r.tone})` } : undefined}>{r.v}</span></div>)}
-                      {(c.files || []).map(f => <div className="orow" key={f.name}><IconFileSpreadsheet size={14} /><span className="n">{f.name}</span><span className="m">{f.meta}</span></div>)}
-                      {(c.links || []).map(l => <div className="orow" key={l.name}><IconLink size={14} /><span className="n">{l.name}</span><span className="m">{l.meta}</span></div>)}
-                      {(c.risks || []).length > 0 && <div style={{ marginTop: 8 }}>{(c.risks || []).map(r => <span className="risk" key={r}><IconAlertTriangle size={12} /> {r}</span>)}</div>}
-                    </div>
-                  ))}
-                </div>
-              );
-            })}
+                        <ErpRecord agentNo={(skill ?? skills[Math.min(expanded ?? 0, skills.length - 1)]).n} revealed={phase === "running" ? subIdx : 3} phase={phase} />
             {phase === "done" && (
               <div className="ocard"><h3><span className="oi"><IconCheck size={15} /></span>Run complete</h3>
                 <div className="kv"><span className="k">Approved by</span><span className="v" style={{ color: "var(--blue)" }}>Managing Director</span></div>

@@ -13,7 +13,7 @@ const H = (name: string, note: string): Step => ({ name, note, mode: "human" });
 export const SKILLS: Skill[] = [
   {
     n: 1,
-    name: "Documents",
+    name: "Agent - Product",
     icon: "inbox",
     hook: "Every answer names the record it came from",
     subs: [
@@ -25,7 +25,7 @@ export const SKILLS: Skill[] = [
   },
   {
     n: 2,
-    name: "Production",
+    name: "Agent - Production",
     icon: "gauge",
     hook: "The batch record writes itself as the batch runs",
     subs: [
@@ -37,7 +37,7 @@ export const SKILLS: Skill[] = [
   },
   {
     n: 3,
-    name: "Stock and dispatch",
+    name: "Agent - Stock",
     icon: "truck",
     hook: "One stock pool behind every channel",
     subs: [
@@ -49,7 +49,7 @@ export const SKILLS: Skill[] = [
   },
   {
     n: 4,
-    name: "Compliance",
+    name: "Agent - Compliance",
     icon: "clipcheck",
     hook: "Nothing expires without a warning first",
     subs: [
@@ -197,4 +197,95 @@ export const AGENT_TALK: Record<number, string[]> = {
     "Watching: the factory licence is due in 7 days and the GMP renewal in 24. Both will warn before the date, not after.",
     "The evidence pack is assembled: licence, last audit, closed deviations and the complaint log. Approve and I will file it as the inspection pack.",
   ],
+};
+
+// The right pane is an ERP record: columns, rows, a status column and a sign-off.
+// Each row names the step that produces it, so the record fills as the run goes.
+export interface ErpRow { cells: string[]; stage: number }
+export interface ErpRecordDef {
+  title: string;
+  subtitle: string;
+  columns: string[];
+  rows: ErpRow[];
+  signoff: { role: string; who: string }[];
+}
+
+export const RECORDS: Record<number, ErpRecordDef> = {
+  1: {
+    title: "Product and batch record",
+    subtitle: "Every paper in, coded and versioned, against BATCH/2026/0142",
+    columns: ["Record", "Type", "Version", "Signed by", "Status"],
+    rows: [
+      { cells: ["BMR/0142", "Batch record", "v3.1", "Production + QA", "In force"], stage: 0 },
+      { cells: ["MFR/01", "Manufacturing record", "v3.1", "QA Head", "In force"], stage: 0 },
+      { cells: ["CoA/GRN/1191", "Supplier CoA", "1.0", "Supplier A", "In force"], stage: 1 },
+      { cells: ["QC/2026/0312", "QC report", "1.0", "Lab Analyst", "In force"], stage: 1 },
+      { cells: ["Spec/CP-50", "Specification", "v2.1", "QA Head", "In force"], stage: 2 },
+      { cells: ["Artwork/CP-500", "Artwork", "v1.4", "Marketing", "Superseded"], stage: 2 },
+      { cells: ["CoA/GRN/1188", "Supplier CoA", "-", "-", "Missing"], stage: 3 },
+      { cells: ["GRN/2026/0088", "Goods receipt", "v1.0", "Stores", "Overdue"], stage: 3 },
+    ],
+    signoff: [
+      { role: "Prepared by", who: "Agent - Product" },
+      { role: "Checked by", who: "QA Head" },
+      { role: "Approved by", who: "Managing Director" },
+    ],
+  },
+  2: {
+    title: "Batch manufacturing",
+    subtitle: "Dispensed, recorded and tested against BMR/0142 v3.1",
+    columns: ["Batch", "Product", "Dispensed", "Stage", "Status"],
+    rows: [
+      { cells: ["BATCH/2026/0151", "Chyawanprash 500 g", "486 of 500 kg", "Dispensed", "In progress"], stage: 0 },
+      { cells: ["BATCH/2026/0152", "Ashwagandha 250 mg", "250 of 250 kg", "Mfg complete", "Awaiting QC"], stage: 0 },
+      { cells: ["BATCH/2026/0149", "Chyawanprash 500 g", "500 of 500 kg", "Released", "Released"], stage: 1 },
+      { cells: ["BATCH/2026/0147", "Triphala 60 tab", "178 of 180 kg", "QC", "In process"], stage: 1 },
+      { cells: ["BATCH/2026/0144", "Brahmi syrup 200 ml", "400 of 400 L", "Released", "Released"], stage: 2 },
+      { cells: ["BATCH/2026/0142", "Chyawanprash 500 g", "500 of 500 kg", "Released", "Released"], stage: 2 },
+      { cells: ["BATCH/2026/0138", "Ashwagandha 250 mg", "244 of 250 kg", "Hold", "Deviation"], stage: 3 },
+    ],
+    signoff: [
+      { role: "Prepared by", who: "Agent - Production" },
+      { role: "Checked by", who: "Shift Chemist" },
+      { role: "Approved by", who: "Managing Director" },
+    ],
+  },
+  3: {
+    title: "Stock and expiry",
+    subtitle: "Books against the godown, with what is near expiry",
+    columns: ["Batch", "Pack", "Godown", "Expiry", "Qty", "Status"],
+    rows: [
+      { cells: ["BATCH/2026/0151", "Chyawanprash 500 g", "Godown 1", "Mar 28", "1,240", "In stock"], stage: 0 },
+      { cells: ["BATCH/2026/0149", "Chyawanprash 500 g", "Godown 1", "Jan 28", "860", "In stock"], stage: 0 },
+      { cells: ["BATCH/2026/0142", "Chyawanprash 500 g", "Godown 2", "Dec 26", "480", "Near expiry"], stage: 1 },
+      { cells: ["BATCH/2026/0139", "Triphala 60 tab", "Godown 2", "Feb 27", "2,400", "In stock"], stage: 1 },
+      { cells: ["BATCH/2026/0121", "Brahmi syrup 200 ml", "Godown 3", "Jan 27", "610", "Near expiry"], stage: 2 },
+      { cells: ["BATCH/2026/0118", "Ashwagandha 250 mg", "Godown 3", "Nov 26", "320", "Quarantine"], stage: 2 },
+      { cells: ["BATCH/2026/0114", "Chyawanprash 500 g", "Godown 1", "Oct 26", "140", "Expired"], stage: 3 },
+    ],
+    signoff: [
+      { role: "Prepared by", who: "Agent - Stock" },
+      { role: "Checked by", who: "Stores In-charge" },
+      { role: "Approved by", who: "Managing Director" },
+    ],
+  },
+  4: {
+    title: "Compliance register",
+    subtitle: "Licences, audits, deviations and complaints, each with an owner and a date",
+    columns: ["Item", "Type", "Owner", "Due", "Status"],
+    rows: [
+      { cells: ["Factory licence", "Licence", "QA Head", "31 Dec 26", "Due in 7 days"], stage: 0 },
+      { cells: ["GMP certificate", "Licence", "QA Head", "17 Jan 27", "Due in 24 days"], stage: 0 },
+      { cells: ["Audit action 12", "Audit", "Production Supervisor", "20 Dec 26", "Overdue"], stage: 1 },
+      { cells: ["Audit action 15", "Audit", "Stores In-charge", "05 Jan 27", "Open"], stage: 1 },
+      { cells: ["DEV/2026/07", "Deviation", "QA Head", "28 Dec 26", "Closed"], stage: 2 },
+      { cells: ["CMP/2026/03", "Complaint", "QA Head", "30 Dec 26", "Open"], stage: 2 },
+      { cells: ["Drug licence 20B", "Licence", "Regulatory", "14 Feb 27", "In force"], stage: 3 },
+    ],
+    signoff: [
+      { role: "Prepared by", who: "Agent - Compliance" },
+      { role: "Checked by", who: "QA Head" },
+      { role: "Approved by", who: "Managing Director" },
+    ],
+  },
 };
