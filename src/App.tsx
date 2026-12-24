@@ -27,11 +27,8 @@ import { dictationSupported, startDictation, stopDictation, useDictate } from ".
 import Uppy from "@uppy/core";
 import { CoverLetterEditor } from "./editor";
 import { BomGrid } from "./bomgrid";
-import { SKILLS, OUTPUTS, type OutCard, type Skill } from "./data";
-import { ReviewShell, SkillReviewBody } from "./review/SkillReview";
+import { SKILLS, OUTPUTS, AGENT_ASK, type OutCard, type Skill } from "./data";
 import { SkillRunSteps } from "./run-steps/SkillRunSteps";
-import { InputStandardisationReview } from "./review/InputStandardisationReview";
-import { WaitingForFiles } from "./output-waiting/WaitingForFiles";
 import { loadRuns, saveRun, statusLabel, type RunStatus } from "./runs";
 
 /* Provisional designs pending her wireframe sign-off: set either flag to false
@@ -173,7 +170,7 @@ export default function App() {
   const { result } = useList<Skill>({ resource: "skills" });
   const skills: Skill[] = (result?.data?.length ? result.data : SKILLS) as Skill[];
   const [theme, setTheme] = useState<"light" | "dark">(() => new URLSearchParams(location.search).get("theme") === "dark" ? "dark" : "light");
-  const [authenticated, setAuthenticated] = useState(() => sessionStorage.getItem("cam-rfq-demo-auth") === "true" || new URLSearchParams(location.search).has("demo"));
+  const [authenticated, setAuthenticated] = useState(() => sessionStorage.getItem("cam-rfq-demo-auth") === "true" || new URLSearchParams(location.search).has("app"));
   // Goal entry (approved 13 Nov 2026 wireframes): shown after login until a goal is sent. Demo/screenshot URLs
   // (?demo=, ?uploaded) skip it so those states keep working unchanged.
   const [goalText, setGoalText] = useState<string | null>(null);
@@ -185,7 +182,7 @@ export default function App() {
   const [skillIdx, setSkillIdx] = useState(-1);
   const [subIdx, setSubIdx] = useState(0);
   const [phase, setPhase] = useState<Phase>("idle");
-  const [expanded, setExpanded] = useState<number | null>(null);
+  const [expanded, setExpanded] = useState<number | null>(0);
   const [msgs, setMsgs] = useState<Msg[]>([]);
   const [thinking, setThinking] = useState(false);
   const [thinkIdx, setThinkIdx] = useState(0);
@@ -407,6 +404,7 @@ export default function App() {
     let shown = false;
     const attempt = () => {
       if (shown) return;
+      if (new URLSearchParams(location.search).has("nohint")) { shown = true; return; }
       try { if (localStorage.getItem(PANE_HINT_KEY) === "done") { shown = true; return; } } catch { /* show */ }
       if (!canArrange()) return;
       const grip = mainRef.current?.querySelector('[data-layout-pane="mid"] .pane-swap') ?? mainRef.current?.querySelector(".pane-swap");
@@ -489,6 +487,9 @@ export default function App() {
     setRunStart({ t: Date.now(), files: files.map(f => f.name) });
     setRejectOpen(false); setRejectNote("");
     setSkillIdx(0); setSubIdx(0); setPhase("running"); setExpanded(0);
+    // Chat driven: starting an agent opens the conversation in the middle pane.
+    const ask = AGENT_ASK[skills[0]?.n ?? 1];
+    if (ask) setMsgs([{ who: "me", text: ask.q }, { who: "ai", text: ask.a }]);
   };
 
   const recordRun = (status: RunStatus, note?: string) => {
@@ -506,6 +507,14 @@ export default function App() {
   };
 
   const resetRun = () => { setPhase("idle"); setSkillIdx(-1); setSubIdx(0); setExpanded(null); };
+  // Demo shortcut: ?run starts the first agent on mount so a screen can be shown without clicking.
+  useEffect(() => {
+    if (new URLSearchParams(location.search).has("run")) {
+      const t = window.setTimeout(() => startRun(), 600);
+      return () => window.clearTimeout(t);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const approve = () => {
     if (!skill || phase !== "review") return;
@@ -534,6 +543,7 @@ export default function App() {
     setDraft("");
     setThinkIdx(0);
     setThinking(true);
+    if (phase === "idle") startRun();
     window.setTimeout(() => {
       setMsgs(m => [...m, { who: "ai", text: reply }]);
       setThinking(false);
@@ -658,7 +668,7 @@ export default function App() {
         <section className={"pane rail" + (railMini ? " mini" : "")} style={{ order: paneOrder.indexOf("rail") }} data-layout-pane="rail">
           <div className="rail-h" {...paneHeaderProps}>
             {!railMini && <button className="iconbtn sm pane-swap" onClick={() => swapPane("rail")} aria-label="Swap the workflow pane one place left" title="Swap pane left"><SwapIcon /></button>}
-            {!railMini && <h2>Agent - Product</h2>}
+            {!railMini && <h2>Agents</h2>}
             <button className="iconbtn sm pane-collapse" onClick={() => setRailMini(!railMini)} aria-expanded={!railMini}
               aria-label={railMini ? "Expand navigation" : "Collapse navigation"} title={railMini ? "Expand navigation" : "Collapse navigation"}>
               {railMini ? <IconLayoutSidebarLeftExpand size={14} /> : <IconLayoutSidebarLeftCollapse size={14} />}
@@ -684,21 +694,6 @@ export default function App() {
           ) : (
           <>
           <div className="pane-b">
-            <div ref={afWrap} className={"af-wrap" + (afOpen ? " open" : "")}>
-              {/* Chromatic sheen until the first file is uploaded (23 Nov, her pick of the animation options). */}
-              <button className={"af-btn" + (files.length === 0 ? " af-chromatic" : "")} aria-haspopup="menu" aria-expanded={afOpen} onClick={() => setAfOpen(!afOpen)}>
-                <IconPlus size={14} /> Add files
-              </button>
-              <div className="af-menu" role="menu" aria-label="Add files">
-                <button role="menuitem" className="af-item" onClick={() => { setAfOpen(false); setUploadModal("folder"); }}><IconFolder size={16} /> Choose folder</button>
-                <button role="menuitem" className="af-item" onClick={() => { setAfOpen(false); setUploadModal("files"); }}><IconFiles size={16} /> Bulk upload</button>
-                <button role="menuitem" className="af-item" onClick={() => { setAfOpen(false); setUploadModal("zip"); }}><IconFileZip size={16} /> Upload zip</button>
-                <input ref={folderPick} type="file" multiple hidden {...({ webkitdirectory: "" } as object)} onChange={e => { addPicked(e.target.files); e.target.value = ""; }} />
-                <input ref={bulkPick} type="file" multiple hidden onChange={e => { addPicked(e.target.files); e.target.value = ""; }} />
-                <input ref={zipPick} type="file" accept=".zip,application/zip" hidden onChange={e => { addPicked(e.target.files); e.target.value = ""; }} />
-              </div>
-            </div>
-
             {FEAT.progressBar && (
               <>
                 <div className="wf-head">
@@ -739,7 +734,8 @@ export default function App() {
                         const isHuman = j === s.subs.length - 1 || (s.n === 1 && j === 0);
                         return (
                           <div key={sub.id} className={"sub-row" + (ss === "done" ? " done" : ss === "run" || ss === "review" ? " act" : "")}>
-                            <span className="sd" />{sub.name}
+                            <span className="sd" />
+                            <span className="sub-txt"><span className="sub-n">{sub.name}</span><span className="sub-l">{sub.steps[0]?.name}</span></span>
                             <span className="mode">{ss === "done" && <span className="done-tick"><IconCircleCheckFilled size={14} /></span>}<span className="mode-icon">{isHuman ? <HumanGateIcon size={14} /> : <img className="bull" src={bullHead} alt="Automated" />}</span></span>
                           </div>
                         );
@@ -809,7 +805,7 @@ export default function App() {
             )}
             <div ref={chatEnd} />
           </div>
-          {!chatEmpty && smartTagsBlock}
+          {!chatEmpty && phase === "idle" && smartTagsBlock}
           <div className="composer">
             <div className="composer-pill">
               {listening ? (
@@ -846,7 +842,7 @@ export default function App() {
             <button className="iconbtn sm pane-swap" onClick={() => swapPane("right")} aria-label="Swap the output pane one place left" title="Swap pane left"><SwapIcon /></button>
             <IconBolt size={16} />
             <div><h2>Output</h2>
-              <div className="sub">{skill ? `${skill.name} - ${skill.subs[Math.min(subIdx, skill.subs.length - 1)].name}${phase === "review" ? " (human)" : ""}` : "See your skill flowing here"}</div>
+              <div className="sub">{skill ? `${skill.name} - ${skill.subs[Math.min(subIdx, skill.subs.length - 1)].name}${phase === "review" ? " - approval" : ""}` : "What the agent produces lands here"}</div>
             </div>
             <button className="iconbtn sm assistant-hide" style={{ marginLeft: "auto" }} onClick={() => setRightCollapsed(true)} aria-expanded={true} aria-label="Hide output" title="Hide output">
               <IconLayoutSidebarRightCollapse size={14} />
@@ -867,7 +863,10 @@ export default function App() {
                   ))}
                 </div>
                 )}
-                <WaitingForFiles dark={theme === "dark"} />
+                <div className="out-empty">
+                  <div className="oe-h">Nothing has run yet</div>
+                  <div className="oe-b">Ask a question, or open an agent in the rail. The record, the tables and the approval land here, and nothing is filed or sent until you approve.</div>
+                </div>
               </>
             )}
             {skill && FEAT.reviewPanel && skill.n <= 10 && phase === "running" && (
@@ -878,28 +877,6 @@ export default function App() {
             {skill && !(FEAT.reviewPanel && skill.n <= 10 && phase === "running") && skill.subs.map((sub, j) => {
               const ss = subStatus(j);
               if (phase === "done" && j === skill.subs.length - 1) return null;
-              if (FEAT.reviewPanel && phase === "review" && skill.n === 1) {
-                // Skill 1 review: the right pane is the review output only (approved
-                // wireframe) - earlier sub-skill progress stays visible in the left rail.
-                if (j !== skill.subs.length - 1) return null;
-                return (
-                  <InputStandardisationReview key={sub.id}
-                    dark={theme === "dark"}
-                    onApprove={approve} />
-                );
-              }
-              if (FEAT.reviewPanel && phase === "review" && skill.n >= 2 && skill.n <= 9) {
-                // Skills 2-9 review: the right pane is that skill's output (her 18 Nov 2026
-                // list) plus the human Action button; earlier sub-skill progress stays in the rail.
-                if (j !== skill.subs.length - 1) return null;
-                return (
-                  <ReviewShell key={sub.id}
-                    nextSkillNo={skill.n + 1}
-                    onApprove={approve}>
-                    <SkillReviewBody skillNo={skill.n} dark={theme === "dark"} />
-                  </ReviewShell>
-                );
-              }
               if (FEAT.reviewPanel && phase === "review" && j === skill.subs.length - 1) {
                 const checks = REVIEW_CHECKS[skill.n] || [`${skill.name} output ready`, skill.hook.replace("Hook passes:", "Hook will pass:")];
                 const next = skillIdx < skills.length - 1 ? skills[skillIdx + 1].name : null;
@@ -910,19 +887,7 @@ export default function App() {
                     <div className="rb"><div className="rl">What you are confirming</div>
                       {checks.map(c => <div className="rcheck" key={c}><span className="ci"><IconCheck size={14} /></span>{c}</div>)}</div>
                     <div className="rf">
-                      <button className="rbtn" onClick={approve} title={next ? `Approve this output and start ${next}` : "Approve the quote and send it to the client"}><IconCheck size={16} /> {next ? `Approve - start ${next}` : "Approve and send quote"}</button>
-                      {!rejectOpen ? (
-                        <button className="rbtn ghost" onClick={() => setRejectOpen(true)}><IconX size={16} /> Send back with note</button>
-                      ) : (
-                        <div className="reject-form">
-                          <textarea className="reject-note" rows={2} placeholder="Note for the rework - what should change" value={rejectNote}
-                            onChange={e => setRejectNote(e.target.value)} aria-label="Note for the rework" />
-                          <div className="reject-actions">
-                            <button className="rbtn ghost" onClick={() => { setRejectOpen(false); setRejectNote(""); }}>Cancel</button>
-                            <button className="rbtn reject" onClick={() => sendBack()}><IconX size={16} /> Send back</button>
-                          </div>
-                        </div>
-                      )}
+                      <button className="rbtn" onClick={approve} title={next ? `Approve this output and start ${next}` : "Approve this output"}><IconCheck size={16} /> Approve</button>
                     </div>
                   </div>
                 );
@@ -947,7 +912,7 @@ export default function App() {
                     <div className="ocard" key={c.title}>
                       <h3><span className="oi">{(() => { const I = ICONS[c.icon] || IconFileSpreadsheet; return <I size={15} />; })()}</span>{c.title}</h3>
                       {c.editor && <CoverLetterEditor content={c.editor} />}
-                      {c.grid && <BomGrid dark={theme === "dark"} columns={c.grid.columns} rows={c.grid.rows} />}
+                      {c.grid && <BomGrid dark={theme === "dark"} columns={c.grid.columns} rows={c.grid.rows} plain />}
                       {(c.rows || []).map(r => <div className="kv" key={r.k}><span className="k">{r.k}</span><span className="v" style={r.tone ? { color: `var(--${r.tone})` } : undefined}>{r.v}</span></div>)}
                       {(c.files || []).map(f => <div className="orow" key={f.name}><IconFileSpreadsheet size={14} /><span className="n">{f.name}</span><span className="m">{f.meta}</span></div>)}
                       {(c.links || []).map(l => <div className="orow" key={l.name}><IconLink size={14} /><span className="n">{l.name}</span><span className="m">{l.meta}</span></div>)}
@@ -959,17 +924,11 @@ export default function App() {
             })}
             {phase === "done" && (
               <div className="ocard"><h3><span className="oi"><IconCheck size={15} /></span>Run complete</h3>
-                <div className="kv"><span className="k">Quote sent to client</span><span className="v" style={{ color: "var(--blue)" }}>Yes</span></div>
-                <div className="kv"><span className="k">Client quote</span><span className="v" style={{ color: "var(--blue)" }}>Rs 10,00,000</span></div>
+                <div className="kv"><span className="k">Approved by</span><span className="v" style={{ color: "var(--blue)" }}>Managing Director</span></div>
+                <div className="kv"><span className="k">Filed against</span><span className="v" style={{ color: "var(--blue)" }}>BATCH/2026/0142</span></div>
               </div>
             )}
           </div>
-          {!skill && phase === "idle" && files.length > 0 && files.every(f => f.status === "scanned") && (
-            <div className="actionbar">
-              <div className="hk">Files scanned. Documents is ready.</div>
-              <button className="abtn" onClick={startRun} title="Start the agent on the uploaded files"><IconBolt size={16} /> Start</button>
-            </div>
-          )}
           {skill && phase !== "done" && !FEAT.reviewPanel && (
             <div className="actionbar">
               <div className="hk">{phase === "review" ? "Final approval required." : "Automated workflow - no intermediate approvals."}</div>

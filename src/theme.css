@@ -649,3 +649,19 @@ button.srv-trow:hover { border-color:var(--blue); }
 .srv-table th { background:var(--thead); color:var(--theadink); text-align:left; padding:5px 10px; font-weight:700; border:1px solid var(--line-strong); font-size:11.5px; }
 .srv-table td { padding:4px 10px; border:1px solid var(--line); color:var(--ink); }
 .srv-table tr:nth-child(even) td { background:var(--rowalt); }
+
+/* Output pane empty state (chat-driven demo, no upload step) */
+.out-empty{padding:34px 26px;text-align:center;color:var(--ink2)}
+.out-empty .oe-h{font-size:15px;font-weight:650;color:var(--ink);margin-bottom:6px}
+.out-empty .oe-b{font-size:12.5px;line-height:1.6;max-width:360px;margin:0 auto}
+
+/* Sub-step name with its short line under it */
+.sub-row{align-items:flex-start}
+.sub-txt{display:flex;flex-direction:column;min-width:0;flex:1;padding-top:1px}
+.sub-txt .sub-n{font-size:12px;font-weight:600;color:var(--ink)}
+.sub-txt .sub-l{font-size:10.5px;color:var(--ink2);line-height:1.35;margin-top:1px}
+.sub-row .mode{margin-left:auto;padding-top:2px}
+
+/* Active sub-step keeps its short line readable on the filled row */
+.sub-row.act .sub-n, .sub-row.act .sub-l{color:#fff}
+.sub-row.act .sub-l{opacity:.86}

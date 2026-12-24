@@ -1,47 +1,33 @@
-# AI driven mini ERP — BuLLM Golden UI
+# Golden UI template
 
-Built on the Golden UI template. Four agents for an Ayurvedic manufacturer, on one three-pane shell, with mock data throughout.
+The golden BuLLM UI shell, with every product-specific string replaced by a
+placeholder. Use it as the starting point for any new BuLLM app: copy it,
+rename, and swap the placeholders (Skill 1..10, Step 1..4, Tag 1..9, "Agent -
+Product", the product logo slot) for real content.
 
-## Run it
+## What is inside
 
-```bash
+- Exact golden theme tokens, light and dark (src/theme.css) - do not restyle.
+- Topbar shell, three-pane grid with pane swap and collapse.
+- Left rail: Add files button, skill accordion with automated/human mode icons.
+- Middle pane: BuLLM Assistant with "How can BuLLM help you today?", smart
+  tags and the composer.
+- Right pane: Output panel with the waiting state, uploaded files card
+  (scanning > scanned), action bar with Start, run steps with Status Marks,
+  and review screens.
+- Login card: Welcome back, showcase panel, invite-only note.
+
+## Run
+
+```
 npm install
 npm run dev
 ```
 
-Open the URL Vite prints. `?demo` skips the sign-in page, `?demo=1&theme=dark` opens in dark.
+Sign in with the demo credential: digibull@gmail.com / digibull123
 
-## The shell
-
-- **Left rail** — the four agents as an accordion, each opening onto its four steps. Icon-only when the rail is collapsed. A completed step carries the green circled tick.
-- **Middle pane** — the BuLL mark and the empty state, smart tags above the ask bar, "Ask BuLLM" as the placeholder. Once the conversation starts the tags drop away and the run steps and review appear here.
-- **Right pane** — the output: cards, grids, files and links, then the review card and the single approve button.
-
-Panes can be swapped by dragging a header, and collapse to a hairline. Light and dark.
-
-## The four agents and their steps
-
-| Agent | Steps |
-| --- | --- |
-| Documents | Intake, Classify, Verify, Retrieve |
-| Production | Dispense, Record, Test, Release |
-| Stock and dispatch | Reconcile, Expiry, Trace, Dispatch |
-| Compliance | Register, Assign, Watch, Evidence |
-
-## Swapping the flow
-
-Every agent, its steps, and the output for each step live in one file:
+## Build
 
 ```
-src/data.ts
+npm run build
 ```
-
-Replace that file and the shell follows. Nothing in the panes or the components needs to change.
-
-## Data
-
-Mock only. Company, people, suppliers, distributors, licence numbers and document numbers are placeholders: Ayur Manufacturing, roles instead of names, PLACEHOLDER/25D/0000 style licence numbers, Unit 1 · Industrial Estate, Supplier A and Distributor A to E. The domain is real: Ayurvedic formulations, CoA parameters, QC tests, licence types, batch records.
-
-## Stack
-
-Vite, React, TypeScript, the Golden UI template's own component set. No new libraries beyond what the template already uses.

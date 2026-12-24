@@ -153,3 +153,15 @@ export const REVIEW_LINE: Record<number, string> = {
 };
 export const HOOK_LINE = (fromName: string, toName: string) =>
   `${fromName} approved. The output has passed to ${toName} - starting now.`;
+
+// What the MD asks when an agent starts, and the first thing it says back.
+export const AGENT_ASK: Record<number, { q: string; a: string }> = {
+  1: { q: "Find everything we hold for batch BATCH/2026/0142 and tell me what is missing before release.",
+       a: "Reading the register. Seven records exist for that batch: five signed and in force, two missing." },
+  2: { q: "Start the next Chyawanprash batch, 500 kg, on the same batch record.",
+       a: "Batch BATCH/2026/0151 is created against BMR/0142 v3.1. 42 lots allocated, three short." },
+  3: { q: "What expires before March, and what can we still ship this week?",
+       a: "Six lots expire before March, 2,14,800 at MRP. Four can move now, two are in quarantine." },
+  4: { q: "What needs renewing or closing this quarter?",
+       a: "The factory licence is due in 7 days. Five audit actions are open, two past their date." },
+};

@@ -19,11 +19,12 @@ export function BomGrid({ dark, columns, rows, widths, plain, editable, s1Style 
     : plain
     ? { fontFamily: 'inherit', fontSize: 13, headerFontSize: 12, headerFontWeight: 600, rowVerticalPaddingScale: 1.2, wrapperBorderRadius: 8, cellHorizontalPadding: 6 }
     : { fontFamily: 'inherit', fontSize: 14, headerFontSize: 16, headerFontWeight: 600, rowVerticalPaddingScale: 1.2, wrapperBorderRadius: 8, cellHorizontalPadding: 10 }), [dark, plain, s1Style]);
-  const colDefs = useMemo(() => { const w = widths ?? [86, undefined, 54, 84, 86]; return columns.map((c, i) => ({
+  const colDefs = useMemo(() => { const w = widths ?? []; return columns.map((c, i) => ({
     field: `c${i}`, headerName: c, sortable: !plain, filter: false, resizable: false,
     suppressHeaderMenuButton: true, suppressMovable: true,
     ...(editable ? { editable: true, cellDataType: false as const } : {}),
-    ...(w[i] ? { width: w[i] } : { flex: 1, minWidth: 84 }),
+    ...(w[i] ? { width: w[i] } : { flex: 1, minWidth: 56 }),
+    wrapText: true, autoHeight: true,
     // BAM style: JetBrains Mono for part designators (IDs) and numeric values; descriptions stay Inter.
     // plain: text tables (supplier data, pricing, comparison) stay Inter and left-aligned.
     ...(!plain && i !== 1 ? { cellStyle: { fontFamily: "'JetBrains Mono', ui-monospace, monospace", fontSize: 12.5, ...(i > 1 ? { textAlign: "right" as const } : {}) } } : {}),
