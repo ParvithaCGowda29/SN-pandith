@@ -10,7 +10,7 @@ export function WaitingForFiles({ dark }: { dark: boolean }) {
         label="Waiting for files"
         status="working"
         pattern="ripple"
-        color={dark ? "#5B83F2" : "#006C99"}
+        color={dark ? "var(--blue)" : "var(--blue)"}
         cellSize={7}
         fontSize={15}
         showTimer={false}

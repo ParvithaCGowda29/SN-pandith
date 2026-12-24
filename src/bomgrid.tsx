@@ -13,7 +13,7 @@ export function BomGrid({ dark, columns, rows, widths, plain, editable, s1Style 
     ? { fontFamily: "Calibri, 'Segoe UI', Inter, sans-serif", fontSize: 11.5, headerFontSize: 11, headerFontWeight: 700,
         rowVerticalPaddingScale: 0.8, cellHorizontalPadding: 6, wrapperBorderRadius: 6,
         headerBackgroundColor: dark ? "#16263E" : "#E7F0F9",
-        headerTextColor: dark ? "#E6EDF7" : "#0F1B2D",
+        headerTextColor: dark ? "#E6EDF7" : "var(--ink)",
         borderColor: dark ? "#22395C" : "#DCE3EE",
         rowBorder: { color: dark ? "#1B2C48" : "#EDF2F8" } }
     : plain

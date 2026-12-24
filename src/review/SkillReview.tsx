@@ -58,7 +58,7 @@ function useSrvTheme(dark: boolean, s1?: boolean) {
     ? { fontFamily: "Calibri, 'Segoe UI', Inter, sans-serif", fontSize: 11.5, headerFontSize: 11, headerFontWeight: 700,
         rowVerticalPaddingScale: 0.8, cellHorizontalPadding: 6, wrapperBorderRadius: 6,
         headerBackgroundColor: dark ? "#16263E" : "#E7F0F9",
-        headerTextColor: dark ? "#E6EDF7" : "#0F1B2D",
+        headerTextColor: dark ? "#E6EDF7" : "var(--ink)",
         borderColor: dark ? "#22395C" : "#DCE3EE",
         rowBorder: { color: dark ? "#1B2C48" : "#EDF2F8" } }
     : { fontFamily: "inherit", fontSize: 13, headerFontSize: 12, headerFontWeight: 600,
@@ -95,7 +95,7 @@ function ExtractedData({ dark }: { dark: boolean }) {
     fontFamily: "Calibri, 'Segoe UI', Inter, sans-serif", fontSize: 11.5, headerFontSize: 11, headerFontWeight: 700,
     rowVerticalPaddingScale: 0.8, cellHorizontalPadding: 6, wrapperBorderRadius: 6,
     headerBackgroundColor: dark ? "#16263E" : "#E7F0F9",
-    headerTextColor: dark ? "#E6EDF7" : "#0F1B2D",
+    headerTextColor: dark ? "#E6EDF7" : "var(--ink)",
     borderColor: dark ? "#22395C" : "#DCE3EE",
     rowBorder: { color: dark ? "#1B2C48" : "#EDF2F8" },
   }), [dark]);

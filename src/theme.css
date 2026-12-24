@@ -1,28 +1,34 @@
 /* Golden UI theme tokens - light and dark. Copy verbatim into every BuLLM app. */
 :root {
-  --bg:#F3F6FB; --card:#FFFFFF; --soft:#EAF3FA; --soft2:#F5F8FD; --surface3:#EAF0F9;
-  --ink:#0F1B2D; --ink2:#55667F; --faint:#7B8BA3;
-  --line:#DCE3EE; --line-strong:#C5D0E1;
-  --orange:#FF9800; --blue:#006C99; --bluefill:#F2F9FD; --blueink:#006C99;
-  --bluesoft:rgba(242,249,253,.12); --bluehover:rgba(242,249,253,.05);
-  --chip:#F2F9FD; --green:#18804F; --shadow:0 10px 30px rgba(15,27,45,.12);
-  --thead:#EAF3FA; --theadink:#0F1B2D; --rowalt:#F7FAFD;
-  --greenfill:#EAF7F0; --greenline:#BFE6D2; --donechip:#18804F;
-  --orangefill:#FCE3C2; --orangeline:#F2C58D; --orangeink:#B26A00;
-  --chipwait:#9AA6B5; --subpill:#2E6BE6; --waitbf:#DCEBF4; --waitbi:#006C99;
+  /* S N Pandit palette, sampled from their logo and site: maroon wordmark #772E53,
+     deep leaf green #14402C, warm cream surface. Every shade below is a token. */
+  --brand:#772E53; --brand-deep:#5A1B3C; --leaf:#14402C; --cream:#F7F2E8; --tan:#BFAB80;
+  --bg:var(--cream); --card:#FFFDF8; --soft:#F1E7D8; --soft2:#FBF6EC; --surface3:#EDE1CF;
+  --ink:#2B1A1F; --ink2:#6A585C; --faint:#8C7A7D;
+  --line:#E6D8C6; --line-strong:#D3BFA6;
+  --orange:#BFAB80; --blue:#772E53; --bluefill:#F3E4EA; --blueink:#772E53;
+  --bluesoft:rgba(119,46,83,.08); --bluehover:rgba(119,46,83,.04);
+  --chip:#F8EFF1; --green:#1C5237; --shadow:0 10px 30px rgba(43,26,31,.12);
+  --thead:#F2E9DC; --theadink:#2B1A1F; --rowalt:#FCF8F1;
+  --greenfill:#E7EFE7; --greenline:#BFD5C4; --donechip:#1C5237;
+  --orangefill:#F4E8D2; --orangeline:#DCC49B; --orangeink:#7A5A2E;
+  --chipwait:#9C8B84; --subpill:#772E53; --waitbf:#EADFCF; --waitbi:#772E53;
+  --ok:#1C5237; --warn:#8A5A12; --bad:#9E2B1F;
+  --logo-h:34px;
   --focus:0 0 0 2px var(--bg), 0 0 0 4px var(--blue);
 }
 [data-theme="dark"] {
-  --bg:#0B1526; --card:#101E32; --soft:#17273F; --soft2:#142540; --surface3:#1A2E4D;
-  --ink:#E6EDF7; --ink2:#93A6C2; --faint:#6A7F9E;
-  --line:#22395C; --line-strong:#2E4A73;
-  --orange:#FF9800; --blue:#5B83F2; --bluefill:#5B83F2; --blueink:#FFFFFF;
-  --bluesoft:rgba(91,131,242,.16); --bluehover:rgba(91,131,242,.07);
-  --chip:#1A2E4D; --green:#4CC38A; --shadow:0 10px 30px rgba(0,0,0,.35);
-  --thead:#16263E; --theadink:#E6EDF7; --rowalt:#0F1C31;
-  --greenfill:rgba(76,195,138,.14); --greenline:rgba(76,195,138,.45); --donechip:#1D9D74;
-  --orangefill:rgba(255,152,0,.30); --orangeline:rgba(255,152,0,.65); --orangeink:#FFB74D;
-  --chipwait:#54637E; --subpill:#5B83F2; --waitbf:rgba(91,131,242,.20); --waitbi:#9DB4F8;
+  --bg:#100C0E; --card:#1A1417; --soft:#241B1F; --soft2:#201A1D; --surface3:#2B2125;
+  --ink:#F2E9E2; --ink2:#BFAEAB; --faint:#8E7C7B;
+  --line:#332629; --line-strong:#47353A;
+  --orange:#D9B98A; --blue:#E4A0BA; --bluefill:#C77C9B; --blueink:#FFFFFF;
+  --bluesoft:rgba(228,160,186,.14); --bluehover:rgba(228,160,186,.06);
+  --chip:#2B2125; --green:#7FC79B; --shadow:0 10px 30px rgba(0,0,0,.45);
+  --thead:#241B1F; --theadink:#F2E9E2; --rowalt:#161114;
+  --greenfill:rgba(127,199,155,.14); --greenline:rgba(127,199,155,.45); --donechip:#2E8F63;
+  --orangefill:rgba(217,185,138,.22); --orangeline:rgba(217,185,138,.55); --orangeink:#E3C79C;
+  --chipwait:#6B5A5C; --subpill:#8E3A63; --waitbf:rgba(228,160,186,.18); --waitbi:#EFB9CD;
+  --ok:#7FC79B; --warn:#E0B165; --bad:#F08B7C;
   --focus:0 0 0 2px var(--bg), 0 0 0 4px var(--blue);
 }
 * { box-sizing:border-box; }
@@ -32,7 +38,7 @@ button { font:inherit; color:inherit; }
 :focus-visible { outline:none; box-shadow:var(--focus); border-radius:6px; }
 .app { height:100vh; display:flex; flex-direction:column; background:var(--bg); color:var(--ink); }
 .top { display:flex; align-items:center; justify-content:space-between; gap:16px; padding:8px 18px; min-height:56px; background:var(--card); border-bottom:1px solid var(--line); flex-shrink:0; }
-.wm-logo { display:block; width:auto; height:46px; object-fit:contain; flex:none; }
+.wm-logo { display:block; width:auto; height:var(--logo-h); object-fit:contain; flex:none; }
 @media (max-width:860px) { .wm-logo { height:29px; } }
 .scr-t { text-align:center; flex:1; min-width:0; }
 .scr-t h1 { font-size:16px; font-weight:600; }
@@ -327,14 +333,14 @@ html[data-ge-landing] .mid .composer { visibility:hidden; }
 /* ---- Expanded goal draft (right pane) ---- */
 .gd { padding:2px 2px 8px; }
 .gd-pill { display:inline-block; padding:2px 10px; border-radius:99px; font-size:12px; font-weight:600; margin-bottom:6px; }
-[data-theme="light"] .gd-pill { background:#F2F9FD; color:#006C99; }
+[data-theme="light"] .gd-pill { background:var(--chip); color:var(--blue); }
 [data-theme="dark"] .gd-pill { background:rgba(91,131,242,.16); color:#8FA8F8; }
 .gd .gd-title { display:flex; align-items:center; gap:8px; font-size:16px; margin:4px 0 2px; }
 .gd .gd-title img { width:20px; height:20px; object-fit:contain; }
 .gd .gd-sub { font-size:12px; color:var(--ink2); margin:0 0 8px; }
 .gd h4 { display:flex; align-items:center; gap:8px; margin:12px 0 3px; font-size:14px; }
 .gd h4 code { display:inline-grid; place-items:center; width:20px; height:20px; border-radius:6px; font:700 11px/1 inherit; }
-[data-theme="light"] .gd h4 code { background:#F2F9FD; color:#006C99; }
+[data-theme="light"] .gd h4 code { background:var(--chip); color:var(--blue); }
 [data-theme="dark"] .gd h4 code { background:rgba(91,131,242,.16); color:#8FA8F8; }
 [data-theme="light"] .gd h4.gd-s code { background:rgba(255,152,0,.14); color:#B86A00; }
 [data-theme="dark"] .gd h4.gd-s code { background:rgba(255,152,0,.16); color:#FFA726; }
@@ -446,7 +452,7 @@ button.mrow:hover { border-color:var(--blue); }
 .isr-bar-msg svg { color:var(--blue); flex-shrink:0; }
 /* Action button, copied from BAM_UI's approved action-button family (bam-btn):
    glass pill, same colours/ink, hover lift, press and focus treatment. */
-.isr { --bam-fill:#F2F9FD; --bam-fill-hi:#FFFFFF; --bam-fill-lo:#E3F1F9; --bam-fill-press:#D3E9F5; --bam-ink:#0095B6;
+.isr { --bam-fill:var(--chip); --bam-fill-hi:#FFFFFF; --bam-fill-lo:#E3F1F9; --bam-fill-press:#D3E9F5; --bam-ink:#0095B6;
   --bam-glow:0 6px 18px color-mix(in srgb, var(--bam-fill) 32%, transparent); --bam-glow-hi:0 10px 26px color-mix(in srgb, var(--bam-fill) 46%, transparent); }
 .bam-btn {
   position:relative; display:inline-flex; align-items:center; justify-content:center; gap:8px;
@@ -697,3 +703,10 @@ button.srv-trow:hover { border-color:var(--blue); }
 .sub-row .mode .tick.on { opacity:1; }
 .sub-row.act .mode .tick { color:#fff; opacity:.5; }
 .sub-row.act .mode .tick.on { opacity:1; }
+
+/* BuLL mark follows the client palette (maroon, not blue) */
+.bull, .ce-bull img { filter: grayscale(1) sepia(1) saturate(2.6) hue-rotate(288deg) brightness(.55) contrast(1.08); }
+[data-theme="dark"] .bull, [data-theme="dark"] .ce-bull img { filter: grayscale(1) sepia(1) saturate(2.2) hue-rotate(300deg) brightness(1.15) contrast(.95); }
+
+/* The client wordmark keeps its contrast on the dark bar */
+[data-theme="dark"] img.wm-logo { filter: brightness(2.9) saturate(1.05) contrast(.95); }

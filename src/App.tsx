@@ -9,6 +9,7 @@ import {
   IconHistory, IconEye, IconX, IconChevronRight, IconLayoutSidebarRightCollapse,
 } from "@tabler/icons-react";
 import bullHead from "./assets/bull-head.png";
+import snpLogo from "./assets/snp-logo.png";
 
 // Human-gate icon, copied from BAM_UI's HitlChip (src/components/ui.tsx HumanIcon):
 // the Lucide person-outline SVG. Automated steps use the BuLLM bull glyph (bull-head.png),
@@ -587,7 +588,7 @@ export default function App() {
     <div className="app">
       {view === "rfq" && (
       <header className="top">
-        <span className="wm-logo"><span className="wm-mark" aria-hidden="true" /><span className="wm-txt">Ayur Manufacturing</span></span>
+        <img className="wm-logo" src={snpLogo} alt="S N Pandit Ayurveda" />
         <div className="top-right">
           <button className="demo-chip as-btn" onClick={() => { setRunsOpen(true); setOpenRunId(null); }}><IconHistory size={13} /> Runs</button>
           <button className="iconbtn" onClick={() => setTheme(theme === "light" ? "dark" : "light")} aria-label="Toggle theme">
