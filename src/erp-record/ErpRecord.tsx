@@ -69,6 +69,7 @@ export function ErpRecord({ agentNo, revealed, phase, onAsk }: { agentNo: number
         </div>
       </div>
 
+      <div className="erp-body">
       <div className="erp-scroll">
         <table className="erp-table">
           <thead>
@@ -89,18 +90,6 @@ export function ErpRecord({ agentNo, revealed, phase, onAsk }: { agentNo: number
                       </td>
                     ))}
                   </tr>
-                  {open && (
-                    <tr className="erp-detail">
-                      <td colSpan={rec.columns.length}>
-                        <div className="erp-detail-in">
-                          <div className="erp-detail-h">{r.cells[0]} · {r.cells[1]}</div>
-                          {(r.detail ?? fallbackDetail(r.cells, rec.columns)).map(d => (
-                            <div className="erp-detail-r" key={d.k}><span className="k">{d.k}</span><span className="v">{d.v}</span></div>
-                          ))}
-                        </div>
-                      </td>
-                    </tr>
-                  )}
                 </Fragment>
               );
             })}
@@ -112,6 +101,20 @@ export function ErpRecord({ agentNo, revealed, phase, onAsk }: { agentNo: number
             )}
           </tbody>
         </table>
+      </div>
+      {openRow !== null && rec.rows[openRow] && (
+        <div className="erp-drawer" role="region" aria-label={`Record detail for ${rec.rows[openRow].cells[0]}`}>
+          <div className="erp-drawer-h">
+            <span>{rec.rows[openRow].cells[0]} · {rec.rows[openRow].cells[1]}</span>
+            <button type="button" className="erp-drawer-x" onClick={() => setOpenRow(null)} aria-label="Close record detail">×</button>
+          </div>
+          <div className="erp-drawer-grid">
+            {(rec.rows[openRow].detail ?? fallbackDetail(rec.rows[openRow].cells, rec.columns)).map(d => (
+              <div className="erp-detail-r" key={d.k}><span className="k">{d.k}</span><span className="v">{d.v}</span></div>
+            ))}
+          </div>
+        </div>
+      )}
       </div>
 
       <div className="erp-sign">

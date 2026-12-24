@@ -182,11 +182,13 @@ export default function App() {
   };
   const [skillIdx, setSkillIdx] = useState(-1);
   const [subIdx, setSubIdx] = useState(0);
+  const hoverTip = new URLSearchParams(location.search).get("hover");
+  const agentParam = new URLSearchParams(location.search).get("agent");
   // Files attached in the chat are only for asking about; they never enter the record or start a run.
   const [askFiles, setAskFiles] = useState<string[]>([]);
   const askRef = useRef<HTMLInputElement | null>(null);
   const [phase, setPhase] = useState<Phase>("idle");
-  const [expanded, setExpanded] = useState<number | null>(0);
+  const [expanded, setExpanded] = useState<number | null>(new URLSearchParams(location.search).get("agent") ? Number(new URLSearchParams(location.search).get("agent")) : 0);
   const [msgs, setMsgs] = useState<Msg[]>([]);
   const [thinking, setThinking] = useState(false);
   const [thinkIdx, setThinkIdx] = useState(0);
@@ -720,7 +722,7 @@ export default function App() {
               const Icon = ICONS[s.icon] || IconBolt;
               return (
                 <div key={s.n} className="stage-li">
-                  <button className={cls + (expanded === i ? " open" : "")} onClick={() => setExpanded(expanded === i ? null : i)} aria-expanded={expanded === i}>
+                  <button className={cls + (expanded === i ? " open" : "")} onClick={() => setExpanded(i)} aria-expanded={expanded === i}>
                     <div className="dot"><Icon size={15} /></div>
                     <div className="tx">
                       <div className="nm">{s.name}</div>
@@ -737,10 +739,10 @@ export default function App() {
                         // plus skill 1's upload step. Everything else is automated (BAM bull glyph).
                         const isHuman = j === s.subs.length - 1 || (s.n === 1 && j === 0);
                         return (
-                          <div key={sub.id} className={"sub-row" + (ss === "done" ? " done" : ss === "run" || ss === "review" ? " act" : "")}>
-                            <span className="sd" />
-                            <span className="sub-txt"><span className="sub-n">{sub.name}</span><span className="sub-l">{sub.steps[0]?.name}</span></span>
-                            <span className="mode">{ss === "done" && <span className="done-tick"><IconCircleCheckFilled size={14} /></span>}<span className="mode-icon">{isHuman ? <HumanGateIcon size={14} /> : <img className="bull" src={bullHead} alt="Automated" />}</span></span>
+                          <div key={sub.id} className={"sub-row" + (ss === "done" ? " done" : ss === "run" || ss === "review" ? " act" : "") + (hoverTip === String(j) ? " show-tip" : "")}>
+                            <span className="sub-txt"><span className="sub-n">{sub.name}</span></span>
+                            <span className="sub-tip" role="tooltip">{sub.steps[0]?.name}</span>
+                            <span className="mode"><span className={"tick" + (ss === "done" ? " on" : "")} aria-hidden="true"><IconCircleCheckFilled size={14} /></span><span className="mode-icon">{isHuman ? <HumanGateIcon size={14} /> : <img className="bull" src={bullHead} alt="Automated" />}</span></span>
                           </div>
                         );
                       })}

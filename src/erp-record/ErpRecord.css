@@ -71,3 +71,24 @@
 .erp-scroll { min-height:200px; }
 .erp-batch { font-size:10.5px; padding:3px 7px; }
 html[data-theme="dark"] .erp-table th { background:#16263E; color:#E6EDF7; }
+
+/* The detail opens in its own panel under the table: no row is ever sliced */
+.erp-body { display:flex; flex-direction:column; gap:8px; flex:1; min-height:0; }
+.erp-drawer { flex:none; max-height:46%; overflow:auto; border:1px solid var(--line); border-radius:10px; background:var(--soft2); padding:10px 12px; }
+.erp-drawer-h { display:flex; align-items:center; justify-content:space-between; gap:8px; font-size:12px; font-weight:700; margin-bottom:6px; }
+.erp-drawer-x { border:0; background:transparent; color:var(--ink2); font-size:15px; line-height:1; cursor:pointer; padding:2px 4px; }
+.erp-drawer-x:hover { color:var(--ink); }
+.erp-table tr.open td { background:color-mix(in srgb, var(--blue) 8%, transparent); }
+
+/* Tighter detail panel so the table keeps as many rows as possible */
+.erp-drawer { padding:8px 10px; }
+.erp-detail-r { padding:2px 0; font-size:11.5px; }
+.erp-drawer-h { margin-bottom:4px; }
+.erp { gap:6px; }
+.erp-sign-r { padding:2px 0; font-size:12px; }
+
+/* Detail panel sizes to its content and never clips a line */
+.erp-drawer { max-height:none; }
+.erp-drawer-grid { display:grid; grid-template-columns:1fr 1fr; gap:0 14px; }
+.erp-drawer-grid .erp-detail-r { border-top:0; }
+.erp-scroll { min-height:120px; }
