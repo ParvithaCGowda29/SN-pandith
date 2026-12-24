@@ -1,360 +1,1092 @@
-import { useEffect, useRef, useState } from 'react'
-import { WORKFLOWS, PLANT, COUNTS } from './data/workflows'
-import type { Msg, Workflow } from './data/workflows'
-import { BlockView, Badge, Icon } from './components/Blocks'
+import { Fragment, useEffect, useMemo, useRef, useState } from "react";
+import { flushSync } from "react-dom";
+import {
+  IconAlertTriangle, IconBolt, IconChartBar, IconCheck,
+  IconClipboardCheck, IconDatabase, IconFiles, IconFileSpreadsheet, IconFileZip,
+  IconFolder, IconGauge, IconInbox, IconLayoutSidebarLeftCollapse, IconLayoutSidebarLeftExpand,
+  IconLink, IconMail, IconMessage, IconMicrophone, IconMoon, IconPencil, IconPlugConnected, IconPlus,
+  IconScan, IconSend, IconSun, IconTable, IconTruck, IconCircleCheckFilled, IconPlayerStop, IconLogout,
+  IconHistory, IconEye, IconX, IconChevronRight, IconLayoutSidebarRightCollapse,
+} from "@tabler/icons-react";
+import bullHead from "./assets/bull-head.png";
 
-type Theme = 'light' | 'dark'
+// Human-gate icon, copied from BAM_UI's HitlChip (src/components/ui.tsx HumanIcon):
+// the Lucide person-outline SVG. Automated steps use the BuLLM bull glyph (bull-head.png),
+// the same asset BAM_UI's AutoChip renders - shown full-colour, without a tint filter.
+function HumanGateIcon({ size = 14 }: { size?: number }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2" /><circle cx="12" cy="7" r="4" />
+    </svg>
+  );
+}
+import { GoalDraft, GOAL_PREFIX } from "./GoalEntry";
+import { LoginPage } from "./LoginPage";
+import { useList } from "@refinedev/core";
+import { dictationSupported, startDictation, stopDictation, useDictate } from "./dictation";
+import Uppy from "@uppy/core";
+import { CoverLetterEditor } from "./editor";
+import { BomGrid } from "./bomgrid";
+import { SKILLS, OUTPUTS, type OutCard, type Skill } from "./data";
+import { ReviewShell, SkillReviewBody } from "./review/SkillReview";
+import { SkillRunSteps } from "./run-steps/SkillRunSteps";
+import { InputStandardisationReview } from "./review/InputStandardisationReview";
+import { WaitingForFiles } from "./output-waiting/WaitingForFiles";
+import { loadRuns, saveRun, statusLabel, type RunStatus } from "./runs";
 
-const RUNS = [
-  { run: '128', workflow: 'Documents', started: '12:41', step: '3 of 4', status: 'Running', tone: 'info' as const },
-  { run: '127', workflow: 'Production', started: '11:20', step: '4 of 4', status: 'Waiting on you', tone: 'warn' as const },
-  { run: '126', workflow: 'Stock and dispatch', started: '09:05', step: '4 of 4', status: 'Completed', tone: 'ok' as const },
-]
+/* Provisional designs pending her wireframe sign-off: set either flag to false
+   to revert that piece to the approved base look. Review panel switched on
+   17 Nov 2026 - she asked for the approval gates to be wired in. */
+const FEAT = { progressBar: false, reviewPanel: true };
+// Sub-skill pace (19 Nov 2026, per user): each sub-skill's outputs appear after a short
+// delay, not instantly. First set to 2.5 min at her request, then cut to her 5-10 s range.
+const SUB_SKILL_MS = 4_000;
+
+/* ---- Pane swapping helpers (ported from BAM_UI src/lib/paneLayout.ts, 2026-11-19) ---- */
+type PaneId = "rail" | "mid" | "right";
+type PaneOrder = [PaneId, PaneId, PaneId];
+const DEFAULT_PANE_ORDER: PaneOrder = ["rail", "mid", "right"];
+const PANE_ORDER_KEY = "rfq-pane-order-v1";
+const PANE_HINT_KEY = "rfq-pane-hint-v1";
+const asPaneOrder = (v: unknown): PaneOrder =>
+  Array.isArray(v) && v.length === 3 && new Set(v).size === 3 && DEFAULT_PANE_ORDER.every(p => v.includes(p))
+    ? [...v] as PaneOrder : [...DEFAULT_PANE_ORDER];
+const readPaneOrder = (): PaneOrder => {
+  try { return asPaneOrder(JSON.parse(localStorage.getItem(PANE_ORDER_KEY) ?? "null")); } catch { return asPaneOrder(null); }
+};
+const swapPanes = (order: PaneOrder, source: PaneId, target: PaneId): PaneOrder => {
+  const next = [...order] as PaneOrder;
+  const a = next.indexOf(source), b = next.indexOf(target);
+  [next[a], next[b]] = [next[b], next[a]];
+  return next;
+};
+const paneHeaderProps = {
+  tabIndex: 0,
+  title: "Drag this header to swap panes. Or press Alt + Left/Right.",
+  "data-pane-handle": "",
+} as const;
+const canArrange = () => matchMedia("(min-width: 861px)").matches;
+const reducedMotion = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+/* Collapsed pane (BAM_UI's exact feature, 2026-11-19, per user): a 6px hairline - no icon, no label.
+   Hovering the edge fades in a slim restore strip with a chevron; click it, or pull the hairline
+   itself, to restore the pane. The section carries data-opens so the chevron points the right way. */
+function PaneHairline({ opens, label, onRestore }: { opens: "left" | "right"; label: string; onRestore: () => void }) {
+  const pull = useRef<number | null>(null);
+  return (
+    <div
+      className="hair-body"
+      onPointerDown={e => {
+        // A press on the restore strip stays a plain click; a press on the hairline itself can pull to restore.
+        if (e.button !== 0 || (e.target as HTMLElement).closest(".hair-restore")) return;
+        pull.current = e.clientX;
+        e.currentTarget.setPointerCapture(e.pointerId);
+      }}
+      onPointerMove={e => {
+        const x = pull.current;
+        if (x == null) return;
+        const d = e.clientX - x;
+        if ((opens === "right" && d > 36) || (opens === "left" && d < -36)) { pull.current = null; onRestore(); }
+      }}
+      onPointerUp={() => { pull.current = null; }}
+      onPointerCancel={() => { pull.current = null; }}
+    >
+      <span className="hair-hot" aria-hidden />
+      <button type="button" className="hair-restore" onClick={onRestore} aria-expanded={false} aria-label={label} title={label}>
+        <IconChevronRight size={14} />
+      </button>
+    </div>
+  );
+}
+const SwapIcon = () => (
+  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <path stroke="none" d="M0 0h24v24H0z" fill="none" />
+    <path d="M3 4a1 1 0 0 1 1 -1h4a1 1 0 0 1 1 1v4a1 1 0 0 1 -1 1h-4a1 1 0 0 1 -1 -1l0 -4" />
+    <path d="M15 16a1 1 0 0 1 1 -1h4a1 1 0 0 1 1 1v4a1 1 0 0 1 -1 1h-4a1 1 0 0 1 -1 -1l0 -4" />
+    <path d="M21 11v-3a2 2 0 0 0 -2 -2h-6l3 3m0 -6l-3 3" />
+    <path d="M3 13v3a2 2 0 0 0 2 2h6l-3 -3m0 6l3 -3" />
+  </svg>
+);
+const SUPPORTED_UPLOAD_TYPES = [".xlsx", ".xls", ".csv", ".pdf", ".zip", ".gbr", ".ger", ".gtl", ".gbl", ".txt", ".dxf"];
+const MAX_UPLOAD_FILES = 20;
+
+type DemoFile = { name: string; status: "scanning" | "scanned" };
+
+type AssistantPhase = "idle" | "running" | "review" | "done";
+
+function getMockReply(question: string, files: DemoFile[], skill: Skill | null, phase: AssistantPhase, subIdx: number) {
+  const q = question.trim().toLowerCase();
+  const stage = skill ? skill.name : "";
+  const hasFiles = files.length > 0;
+  // Smart tags: one placeholder answer per tag.
+  const tag = SMART_TAGS.find(tg => tg.prompt.toLowerCase() === q);
+  if (tag) return `Placeholder answer for "${tag.label}". Connect a backend to return real data here.`;
+  if (/file|upload/.test(q)) {
+    if (!hasFiles) return "No files have been uploaded yet.";
+    const count = files.length;
+    const scanned = files.filter(f => f.status === "scanned").length;
+    const fileList = files.map(f => f.name).join(", ");
+    return `${count} file${count === 1 ? "" : "s"} uploaded (${fileList}); ${scanned} scanned.`;
+  }
+  if (/status|progress|step|next|run/.test(q)) {
+    if (phase === "running") return `${stage} is in progress (step ${subIdx + 1}).`;
+    if (phase === "review") return `${stage} is waiting for review.`;
+    if (phase === "done") return "The run is complete.";
+    return hasFiles
+      ? "Files are uploaded. Select Start in the Output panel to run the first agent."
+      : "Upload files with Add files; then select Start in the Output panel.";
+  }
+  return "Placeholder reply. Connect the assistant to a backend to answer questions.";
+}
+
+const THINK_WORDS = ["Foraging", "Sniffing", "Ruminating", "Charging"];
+
+const SMART_TAGS: { label: string; prompt: string }[] = [
+  { label: "What is missing before release?", prompt: "What is missing before release?" },
+  { label: "Which batches are stuck?", prompt: "Which batches are stuck, and why?" },
+  { label: "What expires before March?", prompt: "What expires before March?" },
+  { label: "What did we make this week?", prompt: "What did we make this week?" },
+  { label: "Which lots have no CoA?", prompt: "Which lots have no certificate of analysis?" },
+  { label: "What needs renewing?", prompt: "What needs renewing or closing this quarter?" },
+];
+
+const ICONS: Record<string, any> = {
+  inbox: IconInbox, scan: IconScan, gauge: IconGauge, truck: IconTruck,
+  send: IconSend, database: IconDatabase, clipcheck: IconClipboardCheck,
+  sheet: IconFileSpreadsheet, chart: IconChartBar, mail: IconMail,
+  table: IconTable, link: IconLink, message: IconMessage, edit: IconPencil,
+};
+
+type Phase = "idle" | "running" | "review" | "done";
+interface Msg { who: "ai" | "me"; text: string }
+
+const REVIEW_CHECKS: Record<number, string[]> = {
+  5: ["Verdict placeholder: outcome with reasons",
+      "Flags placeholder: items that need attention",
+      "Input gaps noted for the next step"],
+  10: ["Output built from the previous step",
+       "Internal approvals recorded",
+       "Final draft ready for approval"],
+};
 
 export default function App() {
-  const [theme, setTheme] = useState<Theme>(() =>
-    new URLSearchParams(window.location.search).get('theme') === 'dark' ? 'dark' : 'light',
-  )
-  const [activeId, setActiveId] = useState<string | null>(() => {
-    const h = window.location.hash.replace('#', '')
-    return WORKFLOWS.some((w) => w.id === h) ? h : null
-  })
-  const [extra, setExtra] = useState<Msg[]>([])
-  const [stepIndex, setStepIndex] = useState(0)
-  const [decision, setDecision] = useState<string | null>(null)
-  const [ask, setAsk] = useState('')
-  const timer = useRef<number | null>(null)
-
-  const wf: Workflow | null = WORKFLOWS.find((w) => w.id === activeId) ?? null
-
+  const { result } = useList<Skill>({ resource: "skills" });
+  const skills: Skill[] = (result?.data?.length ? result.data : SKILLS) as Skill[];
+  const [theme, setTheme] = useState<"light" | "dark">(() => new URLSearchParams(location.search).get("theme") === "dark" ? "dark" : "light");
+  const [authenticated, setAuthenticated] = useState(() => sessionStorage.getItem("cam-rfq-demo-auth") === "true" || new URLSearchParams(location.search).has("demo"));
+  // Goal entry (approved 13 Nov 2026 wireframes): shown after login until a goal is sent. Demo/screenshot URLs
+  // (?demo=, ?uploaded) skip it so those states keep working unchanged.
+  const [goalText, setGoalText] = useState<string | null>(null);
+  const skipGoalEntry = new URLSearchParams(location.search).has("demo") || new URLSearchParams(location.search).has("uploaded");
+  const sendGoal = (text: string) => {
+    setGoalText(text);
+    setMsgs([{ who: "me", text }]);
+  };
+  const [skillIdx, setSkillIdx] = useState(-1);
+  const [subIdx, setSubIdx] = useState(0);
+  const [phase, setPhase] = useState<Phase>("idle");
+  const [expanded, setExpanded] = useState<number | null>(null);
+  const [msgs, setMsgs] = useState<Msg[]>([]);
+  const [thinking, setThinking] = useState(false);
+  const [thinkIdx, setThinkIdx] = useState(0);
+  // Empty-chat greeting: the BuLL floats in the top centre (BAM_UI orb treatment) and fades away on the first message.
+  const chatEmpty = msgs.length === 0;
+  const wasChatEmpty = useRef(chatEmpty);
+  const [greetLeaving, setGreetLeaving] = useState(false);
   useEffect(() => {
-    if (!wf) return
-    setStepIndex(0)
-    setDecision(null)
-    if (timer.current) window.clearInterval(timer.current)
-    timer.current = window.setInterval(() => {
-      setStepIndex((i) => {
-        if (i >= wf.steps.length) {
-          if (timer.current) window.clearInterval(timer.current)
-          return i
-        }
-        return i + 1
-      })
-    }, 700)
-    return () => {
-      if (timer.current) window.clearInterval(timer.current)
+    if (wasChatEmpty.current && !chatEmpty) setGreetLeaving(true);
+    wasChatEmpty.current = chatEmpty;
+  }, [chatEmpty]);
+  useEffect(() => {
+    if (!greetLeaving) return;
+    const t = setTimeout(() => setGreetLeaving(false), 320);
+    return () => clearTimeout(t);
+  }, [greetLeaving]);
+  const [files, setFiles] = useState<{ name: string; status: "scanning" | "scanned" }[]>([]);
+  // Uppy manages the picked files (same library BAM_UI uses for intake). The pickers
+  // are real - the names listed are the files the user actually chose. Nothing is
+  // uploaded anywhere: there is no backend in this demo build, so the scan marks
+  // below are simulated intake statuses, not a real antivirus scan.
+  const uppy = useMemo(() => new Uppy({
+    id: "rfq-intake",
+    restrictions: { maxNumberOfFiles: MAX_UPLOAD_FILES, allowedFileTypes: SUPPORTED_UPLOAD_TYPES },
+  }), []);
+  const afWrap = useRef<HTMLDivElement>(null);
+  const folderPick = useRef<HTMLInputElement>(null);
+  const bulkPick = useRef<HTMLInputElement>(null);
+  const zipPick = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    const onAdded = (f: { name?: string }) => {
+      const name = f.name || "file";
+      setFiles(fs => fs.some(x => x.name === name) ? fs : [...fs, { name, status: "scanning" }]);
+      setTimeout(() => setFiles(fs => fs.map(x => x.name === name ? { ...x, status: "scanned" } : x)), 800 + Math.random() * 900);
+    };
+    uppy.on("file-added", onAdded);
+    return () => { uppy.off("file-added", onAdded); };
+  }, [uppy]);
+  const addPicked = (list: FileList | File[] | null) => {
+    setAfOpen(false);
+    setUploadModal(null);
+    setDropOver(false);
+    if (!list || list.length === 0) return;
+    const before = uppy.getFiles().length;
+    Array.from(list).forEach(f => { try { uppy.addFile({ name: f.name, type: f.type, data: f, source: "AddFilesMenu" }); } catch { /* duplicate or restricted */ } });
+    const added = uppy.getFiles().length - before;
+    const total = list.length;
+    const skipped = total - added;
+    // Intake results belong with the file list, not in the chat: the assistant
+    // answers asked questions only.
+    setUploadNote(skipped > 0
+      ? `Added ${added} of ${total} picked files. ${skipped} skipped - intake accepts up to ${MAX_UPLOAD_FILES} files at once and only these types: ${SUPPORTED_UPLOAD_TYPES.join(", ")}. Files already in the list are not added twice.`
+      : "");
+  };
+  // Demo states for screenshots: ?demo=running|review|final
+  useEffect(() => {
+    const params = new URLSearchParams(location.search);
+    if (params.has("uploaded")) {
+      const names = ["File 1.xlsx", "File 2.pdf", "File 3.zip"];
+      setFiles(names.map(name => ({ name, status: "scanned" as const })));
     }
-  }, [wf?.id])
+    const d = params.get("demo");
+    if (!d) return;
+    const map: Record<string, number> = { running: 4, run1: 0, run2: 1, run3: 2, run4: 3, run6: 5, run7: 6, run8: 7, run9: 8, run10: 9, review: 9, final: 9, bom: 7, review1: 0 };
+    const i = map[d] ?? 4;
+    setSkillIdx(i); setSubIdx(d === "running" || d === "bom" ? 2 : d.startsWith("run") ? 0 : 3); setExpanded(i);
+    setPhase(d.startsWith("run") ? "running" : d === "final" ? "done" : "review");
+  }, []);
+  const [draft, setDraft] = useState("");
+  const [uploadNote, setUploadNote] = useState("");
+  const [runStart, setRunStart] = useState<{ t: number; files: string[] } | null>(null);
+  const [runsOpen, setRunsOpen] = useState(false);
+  const [openRunId, setOpenRunId] = useState<string | null>(null);
+  const [rejectOpen, setRejectOpen] = useState(false);
+  const [rejectNote, setRejectNote] = useState("");
+  const dic = useDictate();
+  const listening = dic.phase === "listening" || dic.phase === "requesting";
+  const elapsed = dic.startedAt ? `${Math.floor((Date.now() - dic.startedAt) / 60000)}:${String(Math.floor((Date.now() - dic.startedAt) / 1000) % 60).padStart(2, "0")}` : "0:00";
+  useEffect(() => {
+    if (!listening) return;
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") stopDictation(); };
+    window.addEventListener("keydown", onKey);
+    const t = setInterval(() => setDraft(d => d), 500); // tick the timer display
+    return () => { window.removeEventListener("keydown", onKey); clearInterval(t); };
+  }, [listening]);
+  const [railMini, setRailMini] = useState(() => new URLSearchParams(location.search).has("mini"));
+  const [assistantCollapsed, setAssistantCollapsed] = useState(false);
+  const [rightCollapsed, setRightCollapsed] = useState(false);
+  /* ---- Pane swapping (2026-11-19, per user request): the exact BAM_UI behaviour - drag a pane by its
+     header (ghost, live reorder, settle animation), click the grip to move one place left (leftmost wraps),
+     Alt+Left/Right on a focused header, order saved in this browser, one-time hint, reduced-motion respected.
+     BAM_UI's width-resize dividers are not ported - she asked for the swapping only. ---- */
+  const [paneOrder, setPaneOrder] = useState<PaneOrder>(readPaneOrder);
+  const orderRef = useRef(paneOrder);
+  orderRef.current = paneOrder;
+  const persistOrder = (next: PaneOrder) => {
+    orderRef.current = next;
+    setPaneOrder(next);
+    try { localStorage.setItem(PANE_ORDER_KEY, JSON.stringify(next)); } catch { /* layout still works with storage blocked */ }
+  };
+  const mainRef = useRef<HTMLDivElement>(null);
+  const gesture = useRef<{
+    source: PaneId; x: number; y: number; lastX: number; lastY: number;
+    moving: boolean; home: PaneOrder; ghost?: HTMLDivElement; homeRect?: DOMRect;
+  } | null>(null);
+  const [drag, setDrag] = useState<PaneId | null>(null);
+  const [hint, setHint] = useState<{ x: number; y: number } | null>(null);
+  const hintDone = () => {
+    try { localStorage.setItem(PANE_HINT_KEY, "done"); } catch { /* storage blocked */ }
+    setHint(null);
+  };
+  const collapsedPane = (p: PaneId) =>
+    (p === "rail" && railMini) || (p === "mid" && assistantCollapsed) || (p === "right" && rightCollapsed);
+  // BAM_UI collapsed feature (2026-11-19, per user): rail keeps its 56px icon rail; the middle and right
+  // panes fold to BAM's 6px hairline with the hover restore strip (click or pull to restore).
+  const collapsedWidth = (p: PaneId) => p === "rail" ? 56 : 6;
+  const hairOpens = (p: PaneId): "left" | "right" => {
+    const spot = paneOrder.indexOf(p);
+    return spot === 2 ? "left" : spot === 0 ? "right" : p === "rail" ? "right" : "left";
+  };
+  const paneCols = paneOrder.map((id, i) =>
+    collapsedPane(id) ? `${collapsedWidth(id)}px` : `minmax(0, ${[20, 40, 40][i]}fr)`).join(" ");
 
-  function start(id: string) {
-    setExtra([])
-    setAsk('')
-    setActiveId(id)
+  /** Neighbours glide aside in real time: FLIP-animate the panes around an order change. */
+  const glide = (mutate: () => void) => {
+    const el = mainRef.current;
+    if (!el || reducedMotion()) { mutate(); return; }
+    const slots = Array.from(el.querySelectorAll<HTMLElement>("[data-layout-pane]"));
+    const before = new Map(slots.map(s => [s, s.getBoundingClientRect()]));
+    flushSync(mutate);
+    for (const s of slots) {
+      const b = before.get(s)!;
+      const a = s.getBoundingClientRect();
+      const dx = b.left - a.left, dy = b.top - a.top;
+      if (dx || dy) s.animate([{ transform: `translate(${dx}px, ${dy}px)` }, { transform: "none" }], { duration: 220, easing: "cubic-bezier(.2,.6,.2,1)" });
+    }
+  };
+
+  /** Which visual column a client x lands in, from the committed layout (never the mid-glide positions),
+   *  so a live reorder cannot oscillate while panes are still gliding. */
+  const columnAt = (clientX: number): number => {
+    const el = mainRef.current;
+    if (!el) return 0;
+    const cs = getComputedStyle(el);
+    const gap = parseFloat(cs.columnGap) || 12;
+    const padL = parseFloat(cs.paddingLeft) || 12;
+    const padR = parseFloat(cs.paddingRight) || 12;
+    const cur = orderRef.current;
+    const collapsedPx = cur.reduce((s, q) => s + (collapsedPane(q) ? collapsedWidth(q) : 0), 0);
+    const total = el.clientWidth - padL - padR - 2 * gap - collapsedPx;
+    const frTotal = cur.reduce((s, q, j) => s + (collapsedPane(q) ? 0 : [20, 40, 40][j]), 0);
+    let x = el.getBoundingClientRect().left + padL;
+    for (let i = 0; i < cur.length; i++) {
+      const w = collapsedPane(cur[i]) ? collapsedWidth(cur[i]) : [20, 40, 40][i] / frTotal * total;
+      if (clientX < x + w + gap / 2) return i;
+      x += w + gap;
+    }
+    return cur.length - 1;
+  };
+
+  const startGhost = (g: NonNullable<typeof gesture.current>) => {
+    const slot = mainRef.current?.querySelector<HTMLElement>(`[data-layout-pane="${g.source}"]`);
+    if (!slot) return;
+    const rect = slot.getBoundingClientRect();
+    const ghost = document.createElement("div");
+    ghost.className = "pane-ghost";
+    ghost.setAttribute("aria-hidden", "true");
+    ghost.appendChild(slot.cloneNode(true));
+    Object.assign(ghost.style, { left: `${rect.left}px`, top: `${rect.top}px`, width: `${rect.width}px`, height: `${rect.height}px` });
+    document.body.appendChild(ghost);
+    slot.dataset.dropSlot = "";
+    g.ghost = ghost;
+    g.homeRect = rect;
+  };
+  const cleanupGhost = (g: NonNullable<typeof gesture.current>) => {
+    g.ghost?.remove();
+    mainRef.current?.querySelector(`[data-layout-pane="${g.source}"]`)?.removeAttribute("data-drop-slot");
+    g.ghost = undefined;
+  };
+  /** Drop, Esc or pointer cancel: the ghost slides into its slot and settles in ~220 ms (ease-out);
+   *  cancelling glides the order back home first. */
+  const settle = (g: NonNullable<typeof gesture.current>, cancel: boolean) => {
+    const ghost = g.ghost;
+    const slot = mainRef.current?.querySelector<HTMLElement>(`[data-layout-pane="${g.source}"]`);
+    if (!ghost) { if (slot) slot.removeAttribute("data-drop-slot"); return; }
+    const changed = orderRef.current.join() !== g.home.join();
+    if (cancel && changed) glide(() => persistOrder(g.home));
+    if (!cancel && changed) hintDone();
+    const rect = slot?.getBoundingClientRect();
+    const home = g.homeRect!;
+    const fromX = g.lastX - g.x, fromY = g.lastY - g.y;
+    const toX = (rect?.left ?? home.left) - home.left, toY = (rect?.top ?? home.top) - home.top;
+    if (reducedMotion()) { cleanupGhost(g); return; }
+    ghost.style.transform = `translate(${fromX}px, ${fromY}px)`;
+    const anim = ghost.animate(
+      [{ transform: `translate(${fromX}px, ${fromY}px)` }, { transform: `translate(${toX}px, ${toY}px)` }],
+      { duration: 220, easing: "cubic-bezier(.2,.6,.2,1)" });
+    anim.finished.then(() => cleanupGhost(g), () => cleanupGhost(g));
+  };
+
+  /* Esc cancels an in-flight drag (window-level: focus is rarely inside the shell mid-drag). */
+  useEffect(() => {
+    const onKey = (e: globalThis.KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      const g = gesture.current;
+      if (!g) return;
+      gesture.current = null;
+      setDrag(null);
+      if (g.moving) settle(g, true);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  /* First-use hint: one-time bubble pointing at a grip. It retires forever after "Got it" or the
+     first successful swap; "Show me again later" only closes it for this visit. */
+  useEffect(() => {
+    let shown = false;
+    const attempt = () => {
+      if (shown) return;
+      try { if (localStorage.getItem(PANE_HINT_KEY) === "done") { shown = true; return; } } catch { /* show */ }
+      if (!canArrange()) return;
+      const grip = mainRef.current?.querySelector('[data-layout-pane="mid"] .pane-swap') ?? mainRef.current?.querySelector(".pane-swap");
+      const r = grip?.getBoundingClientRect();
+      if (!r || r.width === 0) return;
+      shown = true;
+      setHint({ x: r.left + r.width / 2, y: r.bottom + 10 });
+    };
+    const t = window.setInterval(attempt, 1200);
+    attempt();
+    return () => window.clearInterval(t);
+  }, []);
+
+  /** One click on the grip button swaps the pane one position left (at the left edge it wraps to the far right). */
+  const swapPane = (id: PaneId) => {
+    const cur = orderRef.current;
+    const i = cur.indexOf(id);
+    if (i < 0) return;
+    const next = i === 0 ? ([...cur.slice(1), id] as PaneOrder) : swapPanes(cur, id, cur[i - 1]);
+    glide(() => persistOrder(next));
+    hintDone();
+  };
+  const [afOpen, setAfOpen] = useState(() => new URLSearchParams(location.search).has("af"));
+  const [uploadModal, setUploadModal] = useState<null | "folder" | "files" | "zip">(null);
+  const [dropOver, setDropOver] = useState(false);
+  // Close the Add files menu only on a real outside press: the menu floats 4px
+  // below the wrap, so a hover-leave would close it mid-move before the click lands.
+  useEffect(() => {
+    if (!afOpen) return;
+    const onDocDown = (e: MouseEvent) => { if (!afWrap.current?.contains(e.target as Node)) setAfOpen(false); };
+    document.addEventListener("mousedown", onDocDown);
+    return () => document.removeEventListener("mousedown", onDocDown);
+  }, [afOpen]);
+  const chatEnd = useRef<HTMLDivElement>(null);
+
+  useEffect(() => { document.documentElement.setAttribute("data-theme", theme); }, [theme]);
+  useEffect(() => { chatEnd.current?.scrollIntoView({ behavior: "smooth" }); }, [msgs, thinking]);
+
+  const skill = skillIdx >= 0 ? skills[skillIdx] : null;
+  const doneCount = phase === "done" ? skills.length : Math.max(0, skillIdx);
+
+  const [profileOpen, setProfileOpen] = useState(false);
+  const [view] = useState<"rfq" | "masters">("rfq");
+  // Profile menu closes on outside click and Escape (BAM_UI profile-menu pattern).
+  useEffect(() => {
+    if (!profileOpen) return;
+    const onDown = (e: MouseEvent) => { if (!(e.target as HTMLElement).closest(".profile")) setProfileOpen(false); };
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") setProfileOpen(false); };
+    document.addEventListener("mousedown", onDown);
+    document.addEventListener("keydown", onKey);
+    return () => { document.removeEventListener("mousedown", onDown); document.removeEventListener("keydown", onKey); };
+  }, [profileOpen]);
+  const signInToDemo = () => {
+    sessionStorage.setItem("cam-rfq-demo-auth", "true");
+    setAuthenticated(true);
+  };
+  const signOutOfDemo = () => {
+    sessionStorage.removeItem("cam-rfq-demo-auth");
+    setGoalText(null);
+    setAuthenticated(false);
+  };
+
+  // Every skill ends at the human Action button (CAM 4.0 document, section 3: "the
+  // trigger for each stage is human"; every skill's End line: "the human Action button;
+  // the hook then passes..."). Sub-skills run automatically; nothing moves to the next
+  // skill until a person approves the skill's review in the Output pane.
+  useEffect(() => {
+    if (phase !== "running" || !skill) return;
+    const t = setTimeout(() => {
+      if (subIdx < skill.subs.length - 1) {
+        setSubIdx(subIdx + 1);
+      } else {
+        setPhase("review");
+      }
+    }, SUB_SKILL_MS);
+    return () => clearTimeout(t);
+  }, [phase, subIdx, skillIdx]);
+
+  const startRun = () => {
+    setRunStart({ t: Date.now(), files: files.map(f => f.name) });
+    setRejectOpen(false); setRejectNote("");
+    setSkillIdx(0); setSubIdx(0); setPhase("running"); setExpanded(0);
+  };
+
+  const recordRun = (status: RunStatus, note?: string) => {
+    saveRun({
+      id: String(Date.now()),
+      rfq: "RECORD-001",
+      startedAt: runStart?.t ?? Date.now(),
+      endedAt: Date.now(),
+      status,
+      note,
+      files: runStart?.files ?? files.map(f => f.name),
+      reachedSkill: status === "stopped" ? Math.max(1, skillIdx + 1) : skills.length,
+    });
+    setRunStart(null);
+  };
+
+  const resetRun = () => { setPhase("idle"); setSkillIdx(-1); setSubIdx(0); setExpanded(null); };
+
+  const approve = () => {
+    if (!skill || phase !== "review") return;
+    if (skillIdx < skills.length - 1) {
+      // Skill approved: the hook fires and the run continues with the next skill.
+      setSkillIdx(skillIdx + 1); setSubIdx(0); setExpanded(skillIdx + 1); setPhase("running");
+      return;
+    }
+    recordRun("completed");
+    setPhase("done");
+  };
+
+  const sendBack = (noteOverride?: string) => {
+    if (phase !== "review") return;
+    const note = (noteOverride ?? rejectNote).trim();
+    recordRun("sent-back", note || undefined);
+    setRejectOpen(false); setRejectNote("");
+    resetRun();
+  };
+
+  const sendChat = (suggestion?: string) => {
+    const text = (suggestion ?? draft).trim();
+    if (!text || thinking) return;
+    const reply = getMockReply(text, files, skill, phase, subIdx);
+    setMsgs(m => [...m, { who: "me", text }]);
+    setDraft("");
+    setThinkIdx(0);
+    setThinking(true);
+    window.setTimeout(() => {
+      setMsgs(m => [...m, { who: "ai", text: reply }]);
+      setThinking(false);
+    }, 2400);
+  };
+
+  /* Rotate the bull-flavoured word while the thinking indicator is up. */
+  useEffect(() => {
+    if (!thinking) return;
+    const t = window.setInterval(() => setThinkIdx(i => (i + 1) % THINK_WORDS.length), 2000);
+    return () => window.clearInterval(t);
+  }, [thinking]);
+
+  const subStatus = (j: number) =>
+    skillIdx < 0 ? "wait" : j < subIdx ? "done" : j > subIdx ? "wait" : phase === "review" ? "review" : phase === "done" ? "done" : "run";
+
+  /* Smart-tag chips render in two places: centered in the empty-chat welcome (her 23 Nov
+     reference layout), and above the composer once the chat has started. Same chips, same
+     tap-to-prompt behaviour. No label text (23 Nov, her call). */
+  const smartTagsBlock = (
+    <div className="smart-tags" role="group" aria-label="Smart tags - tap to run the matching morning task">
+      {SMART_TAGS.map(t => <button key={t.label} type="button" className="prompt-chip smart-tag-chip" onClick={() => sendChat(t.prompt)}>{t.label}</button>)}
+    </div>
+  );
+
+  if (!authenticated) {
+    return <LoginPage theme={theme} onSignIn={signInToDemo} />;
   }
-
-  function submitAsk(e: React.FormEvent) {
-    e.preventDefault()
-    if (!wf || !ask.trim()) return
-    const q = ask.trim()
-    setAsk('')
-    setExtra((m) => [...m, { from: 'md', text: q }])
-    const reply = wf.reply
-    window.setTimeout(() => setExtra((m) => [...m, { from: 'ai', text: reply }]), 700)
-  }
-
-  function decide(kind: 'primary' | 'secondary') {
-    if (!wf) return
-    setDecision(kind)
-    setExtra((m) => [
-      ...m,
-      {
-        from: 'ai',
-        text:
-          kind === 'primary'
-            ? 'Done. ' + wf.approval.primary + ' is recorded against your name at 12:41, and the owners have been told. The run stays open until the record comes back signed.'
-            : 'Held. Nothing has moved, and the decision is logged against your name so the plant can see why it is waiting.',
-      },
-    ])
-  }
-
-  const messages: Msg[] = wf ? [...wf.messages, ...extra] : []
-  const showProgress = wf ? stepIndex >= 1 : false
-  const showApproval = wf ? stepIndex >= wf.steps.length : false
 
   return (
-    <div className={`app ${theme}`}>
-      <div className="topbar">
-        <div className="mark"><Icon name="leaf" size={17} /></div>
-        <div>
-          <div className="brandname">{PLANT.brand}</div>
-          <div className="brandsub">{PLANT.product}</div>
-        </div>
-        <div className="search">
-          <Icon name="search" size={13} />
-          <span>Search batches, materials, invoices…</span>
-        </div>
-        <div className="fy">
-          <div className="chip"><Icon name="grid" size={12} />{PLANT.unit}</div>
-          <div className="chip">{PLANT.financialYear}</div>
-          <button className="iconbtn" onClick={() => setTheme(theme === 'light' ? 'dark' : 'light')} title="Switch theme">
-            <Icon name={theme === 'light' ? 'moon' : 'sun'} size={15} />
+    <div className="app">
+      {view === "rfq" && (
+      <header className="top">
+        <span className="wm-logo" style={{ fontWeight: 700, letterSpacing: "0.02em", color: "var(--ink, #0F1B2D)", border: "1.5px dashed #94A3B8", borderRadius: 8, padding: "4px 10px", fontSize: 13 }}>AYUR MANUFACTURING</span>
+        <div className="top-right">
+          <button className="demo-chip as-btn" onClick={() => { setRunsOpen(true); setOpenRunId(null); }}><IconHistory size={13} /> Runs</button>
+          <button className="iconbtn" onClick={() => setTheme(theme === "light" ? "dark" : "light")} aria-label="Toggle theme">
+            {theme === "light" ? <IconMoon size={16} /> : <IconSun size={16} />}
           </button>
-          <div className="avatar">{PLANT.initials}</div>
-          <div className="who">
-            <b>{PLANT.user}</b>
-            <span>Ayurvedic manufacturing</span>
-          </div>
-        </div>
-      </div>
-
-      <div className="panes">
-        <div className="pane p-left">
-          <div className="ph">
-            <div>
-              <h2>Workflows</h2>
-              <div className="sub">Four runs the MD can start</div>
-            </div>
-            <div className="phr"><Icon name="plus" size={13} /></div>
-          </div>
-          <div className="pb">
-            <div className="lbl2">Available</div>
-            {WORKFLOWS.map((w) => (
-              <button key={w.id} className={`wf ${activeId === w.id ? 'on' : ''}`} onClick={() => start(w.id)}>
-                <div className="wic"><Icon name={w.icon} size={14} /></div>
-                <div style={{ minWidth: 0, textAlign: 'left' }}>
-                  <div className="t">{w.name}</div>
-                  <div className="d">{w.blurb}</div>
-                </div>
-              </button>
-            ))}
-
-            {wf ? (
-              <>
-                <div className="lbl2" style={{ marginTop: 4 }}>This run</div>
-                <div className="steps">
-                  {wf.steps.map((s, i) => {
-                    const state = i < stepIndex ? 'done' : i === stepIndex ? 'run' : 'todo'
-                    return (
-                      <div className={`step ${state}`} key={s.id}>
-                        <div className="dot">{state === 'done' ? '✓' : ''}</div>
-                        <div className="grow">
-                          <div className="lbl">{s.label}</div>
-                          <div className="note">{s.line}</div>
-                        </div>
-                      </div>
-                    )
-                  })}
-                </div>
-              </>
-            ) : (
-              <>
-                <div className="lbl2" style={{ marginTop: 4 }}>This run</div>
-                <div className="steps">
-                  <div className="step todo"><div className="dot" /><div className="grow"><div className="lbl">Pick a workflow to start</div><div className="note">four agents, four steps each</div></div></div>
-                </div>
-              </>
-            )}
-
-            <div className="recent">
-              <div className="lbl2" style={{ marginBottom: 2 }}>Recent runs</div>
-              <div className="li"><div className="grow"><div className="t">Documents · run 128</div><div className="d">12:41 · waiting on approval</div></div></div>
-              <div className="li"><div className="grow"><div className="t">Production · run 127</div><div className="d">11:20 · QC release</div></div></div>
-              <div className="li"><div className="grow"><div className="t">Stock and dispatch · run 126</div><div className="d">09:05 · completed</div></div></div>
-            </div>
-          </div>
-        </div>
-
-        <div className="pane p-mid">
-          <div className="ph">
-            <div>
-              <h2>{wf ? wf.name : 'Ask or start a run'}</h2>
-              <div className="sub">{wf ? 'Run 128 · ' + wf.blurb : 'The MD talks here; the plant answers from its own records'}</div>
-            </div>
-            <div className="phr"><div className="chip"><Icon name="clock" size={11} />{PLANT.asOf}</div></div>
-          </div>
-
-          <div className="pb">
-            {!wf && (
-              <>
-                <div className="msg a">
-                  <div className="av">AI</div>
-                  <div className="bub">
-                    Good morning. Four workflows are ready. Each one runs on the plant&apos;s own records and stops for your approval before anything is filed, sent or released.
-                    <div className="mini">
-                      <span>{COUNTS.documents} documents</span>
-                      <span>{COUNTS.batches} batches</span>
-                      <span>{COUNTS.orders} orders</span>
-                      <span>{COUNTS.licences} licences</span>
-                    </div>
-                  </div>
-                </div>
-                <div className="card">
-                  <div className="chead"><div><h3>Runs in flight</h3><div className="sub">3 today · newest first</div></div></div>
-                  <table>
-                    <thead><tr><th>Run</th><th>Workflow</th><th>Started</th><th>Step</th><th>Status</th></tr></thead>
-                    <tbody>
-                      {RUNS.map((r) => (
-                        <tr key={r.run}>
-                          <td>{r.run}</td><td>{r.workflow}</td><td>{r.started}</td><td>{r.step}</td>
-                          <td><Badge text={r.status} tone={r.tone} /></td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-                <div className="card">
-                  <div className="chead"><div><h3>Start a workflow</h3><div className="sub">The flow behind each one is a data file, so it can change</div></div></div>
-                  <div>
-                    {WORKFLOWS.map((w) => (
-                      <div className="li" key={w.id}>
-                        <div className="thumb"><Icon name={w.icon} size={12} /></div>
-                        <div className="grow"><div className="t">{w.name}</div><div className="d">{w.blurb}</div></div>
-                        <button className="btn" onClick={() => start(w.id)}>Start</button>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              </>
-            )}
-
-            {wf && (
-              <>
-                {messages.map((m, i) => (
-                  <div className={`msg ${m.from === 'md' ? 'u' : 'a'}`} key={i}>
-                    <div className="av">{m.from === 'md' ? PLANT.initials : 'AI'}</div>
-                    <div className="bub">
-                      {m.text}
-                      {m.chips ? (
-                        <div className="mini">{m.chips.map((c) => <span key={c}>{c}</span>)}</div>
-                      ) : null}
-                    </div>
-                  </div>
-                ))}
-
-                {showProgress && (
-                  <div className="chk">
-                    <div className="t"><Icon name="search" size={12} />{wf.progress.title}</div>
-                    <div className="rows">
-                      {wf.progress.rows.map((r) => (
-                        <div className="row" key={r.label}>
-                          <b>{r.label}</b>
-                          <span className={r.tone ? `tone-${r.tone}` : ''}>{r.detail}</span>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                )}
-
-                {showApproval && !decision && (
-                  <div className="appr">
-                    <div className="h"><Icon name="alert" size={12} />{wf.approval.title}</div>
-                    <div className="d">{wf.approval.detail}</div>
-                    <div className="row">
-                      <button className="btn pri" onClick={() => decide('primary')}>{wf.approval.primary}</button>
-                      <button className="btn" onClick={() => decide('secondary')}>{wf.approval.secondary}</button>
-                      <span className="fine">{wf.approval.note}</span>
-                    </div>
-                  </div>
-                )}
-
-                {decision && (
-                  <div className="appr done">
-                    <div className="h"><Icon name="check" size={12} />
-                      {decision === 'primary' ? wf.approval.primary : wf.approval.secondary} · recorded at 12:41
-                    </div>
-                    <div className="d">Logged against the Managing Director. The run stays open until the record comes back signed.</div>
-                  </div>
-                )}
-              </>
-            )}
-          </div>
-
-          <div className="askdock">
-            <form className="askbar" onSubmit={submitAsk}>
-              <span className="aipill">AI</span>
-              <input
-                value={ask}
-                onChange={(e) => setAsk(e.target.value)}
-                placeholder={wf ? wf.askPlaceholder : 'Ask anything, or name a workflow to start…'}
-                disabled={!wf}
-              />
-              <button className="btn pri" type="submit" disabled={!wf}>Ask</button>
-            </form>
-          </div>
-        </div>
-
-        <div className="pane p-right">
-          <div className="ph">
-            <div>
-              <h2>Output</h2>
-              <div className="sub">{wf ? wf.output.length + ' blocks · ' + wf.name : 'Approvals, documents and the state of the plant'}</div>
-            </div>
-            <div className="phr">
-              <div className="tabs">
-                {(wf ? wf.tabs : ['Approvals', 'Documents', 'Plant']).map((t, i) => (
-                  <span key={t} className={i === 0 ? 'on' : ''}>{t}</span>
-                ))}
+          <div className="profile">
+            <button className="avatar" onClick={() => setProfileOpen(o => !o)} aria-haspopup="menu" aria-expanded={profileOpen} aria-label="Profile" title="Profile">P</button>
+            {profileOpen && (
+              <div className="profile-menu" role="menu">
+                <button className="profile-item" role="menuitem" onClick={() => { setProfileOpen(false); signOutOfDemo(); }}>
+                  <IconLogout size={15} /> Sign out
+                </button>
               </div>
-              <button className="btn"><Icon name="down" size={12} />Export</button>
-            </div>
-          </div>
-          <div className="pb">
-            {wf ? (
-              wf.output.map((b, i) => <BlockView key={i} block={b} />)
-            ) : (
-              <>
-                <div className="card">
-                  <div className="chead"><div><h3>Waiting on you</h3><div className="sub">2 approvals · nothing is sent until you decide</div></div></div>
-                  <div>
-                    <div className="li">
-                      <div className="thumb warn"><Icon name="alert" size={12} /></div>
-                      <div className="grow"><div className="t">Chase the Ashwagandha CoA · GRN/2026/1188</div><div className="d">Blocks release of BATCH/2026/0142 · 1 day late</div></div>
-                      <button className="btn pri">Approve</button>
-                    </div>
-                    <div className="li">
-                      <div className="thumb warn"><Icon name="alert" size={12} /></div>
-                      <div className="grow"><div className="t">Move 186 bottles of Maha Narayana Taila</div><div className="d">Expires 02-02-2027 · Distributor B</div></div>
-                      <button className="btn pri">Approve</button>
-                    </div>
-                  </div>
-                </div>
-                <div className="card">
-                  <div className="chead"><div><h3>Latest output</h3><div className="sub">From the last three runs</div></div></div>
-                  <div>
-                    <div className="li"><div className="thumb"><Icon name="file" size={12} /></div><div className="grow"><div className="t">BMR/0142 · batch record</div><div className="d">Opened 12:41 · signed by Production and QA</div></div></div>
-                    <div className="li"><div className="thumb"><Icon name="badge" size={12} /></div><div className="grow"><div className="t">QC release note · BATCH/2026/0141</div><div className="d">Released 11:52 · 9 parameters in specification</div></div></div>
-                    <div className="li"><div className="thumb"><Icon name="truck" size={12} /></div><div className="grow"><div className="t">Dispatch plan · 6 orders</div><div className="d">Built 09:10 · ₹4,62,900 across three channels</div></div></div>
-                  </div>
-                </div>
-                <div className="card">
-                  <div className="chead"><div><h3>What it reads</h3><div className="sub">Every answer names its source</div></div></div>
-                  <div className="pad chips">
-                    <span className="chip">Controlled documents</span>
-                    <span className="chip">Batch records</span>
-                    <span className="chip">QC results</span>
-                    <span className="chip">Goods receipts</span>
-                    <span className="chip">Licences</span>
-                    <span className="chip">Orders</span>
-                  </div>
-                </div>
-                <div className="card">
-                  <div className="chead"><div><h3>The plant right now</h3><div className="sub">{PLANT.unit} · {PLANT.asOf}</div></div></div>
-                  <div className="pad">
-                    <div className="kv">
-                      <div><div className="k">Batches in process</div><div className="v">6</div></div>
-                      <div><div className="k">Awaiting QC</div><div className="v">3</div></div>
-                      <div><div className="k">Expiring in 60 days</div><div className="v">6</div></div>
-                      <div><div className="k">Open orders</div><div className="v">{COUNTS.orders}</div></div>
-                      <div><div className="k">Documents missing</div><div className="v">3</div></div>
-                      <div><div className="k">Licences due</div><div className="v">2</div></div>
-                    </div>
-                  </div>
-                </div>
-              </>
             )}
           </div>
         </div>
+      </header>
+      )}
+
+      {view === "masters" ? null : (
+      <div
+        ref={mainRef}
+        className={"main" + (assistantCollapsed ? " assistant-collapsed" : "")}
+        style={{ gridTemplateColumns: paneCols }}
+        data-pane-drag={drag ?? undefined}
+        onPointerDownCapture={e => {
+          const el = e.target as HTMLElement;
+          if (!canArrange() || e.button !== 0 || el.closest("button, a, input, textarea, select, [contenteditable=\"true\"]") || !el.closest("[data-pane-handle]")) return;
+          const source = el.closest<HTMLElement>("[data-layout-pane]")?.dataset.layoutPane as PaneId | undefined;
+          if (!source) return;
+          gesture.current = { source, x: e.clientX, y: e.clientY, lastX: e.clientX, lastY: e.clientY, moving: false, home: orderRef.current };
+          e.currentTarget.setPointerCapture(e.pointerId);
+        }}
+        onPointerMove={e => {
+          const g = gesture.current;
+          if (!g) return;
+          if (!g.moving && Math.hypot(e.clientX - g.x, e.clientY - g.y) < 6) return;
+          if (!g.moving) { g.moving = true; startGhost(g); setDrag(g.source); }
+          g.lastX = e.clientX; g.lastY = e.clientY;
+          e.preventDefault();
+          if (g.ghost) g.ghost.style.transform = `translate(${e.clientX - g.x}px, ${e.clientY - g.y}px)`;
+          // Live reorder: the dragged pane takes the column the pointer is in; neighbours glide aside.
+          const cur = orderRef.current;
+          const from = cur.indexOf(g.source);
+          const to = columnAt(e.clientX);
+          if (to !== from) {
+            const next = cur.filter(p => p !== g.source) as PaneId[];
+            next.splice(to, 0, g.source);
+            glide(() => persistOrder(next as PaneOrder));
+          }
+        }}
+        onPointerUp={e => {
+          const g = gesture.current;
+          gesture.current = null;
+          setDrag(null);
+          if (e.currentTarget.hasPointerCapture(e.pointerId)) e.currentTarget.releasePointerCapture(e.pointerId);
+          if (g?.moving) { g.lastX = e.clientX; g.lastY = e.clientY; settle(g, false); }
+        }}
+        onPointerCancel={() => {
+          const g = gesture.current;
+          gesture.current = null;
+          setDrag(null);
+          if (g?.moving) settle(g, true);
+        }}
+        onLostPointerCapture={() => {
+          const g = gesture.current;
+          gesture.current = null;
+          setDrag(null);
+          if (g?.moving) settle(g, true);
+        }}
+        onKeyDown={e => {
+          if (e.key === "Escape") {
+            const g = gesture.current;
+            gesture.current = null;
+            setDrag(null);
+            if (g?.moving) settle(g, true);
+            return;
+          }
+          if (!canArrange() || !e.altKey || !["ArrowLeft", "ArrowRight"].includes(e.key) || !(e.target as HTMLElement).matches("[data-pane-handle]")) return;
+          const source = (e.target as HTMLElement).closest<HTMLElement>("[data-layout-pane]")?.dataset.layoutPane as PaneId | undefined;
+          if (!source) return;
+          const cur = orderRef.current;
+          const target = cur[cur.indexOf(source) + (e.key === "ArrowLeft" ? -1 : 1)];
+          if (target) { e.preventDefault(); glide(() => persistOrder(swapPanes(cur, source, target))); hintDone(); }
+        }}
+      >
+        {/* LEFT RAIL - workflow (BAM_UI look) */}
+        <section className={"pane rail" + (railMini ? " mini" : "")} style={{ order: paneOrder.indexOf("rail") }} data-layout-pane="rail">
+          <div className="rail-h" {...paneHeaderProps}>
+            {!railMini && <button className="iconbtn sm pane-swap" onClick={() => swapPane("rail")} aria-label="Swap the workflow pane one place left" title="Swap pane left"><SwapIcon /></button>}
+            {!railMini && <h2>Agent - Product</h2>}
+            <button className="iconbtn sm pane-collapse" onClick={() => setRailMini(!railMini)} aria-expanded={!railMini}
+              aria-label={railMini ? "Expand navigation" : "Collapse navigation"} title={railMini ? "Expand navigation" : "Collapse navigation"}>
+              {railMini ? <IconLayoutSidebarLeftExpand size={14} /> : <IconLayoutSidebarLeftCollapse size={14} />}
+            </button>
+          </div>
+          {railMini ? (
+            <div className="mini-list">
+              {skills.map((s, i) => {
+                const isDone = i < doneCount || (i === skillIdx && phase === "done");
+                const isActive = !isDone && i === skillIdx;
+                const Icon = ICONS[s.icon] || IconBolt;
+                return (
+                  <div key={s.n} className="mini-item">
+                    <button className={"mini-dot" + (isDone ? " done" : isActive ? " on" : "")} title={s.name}
+                      onClick={() => { setRailMini(false); setExpanded(i); }}>
+                      {isDone ? <span className="done-tick"><IconCircleCheckFilled size={15} /></span> : <Icon size={15} />}
+                      {isActive && <span className="pulse" />}
+                    </button>
+                  </div>
+                );
+              })}
+            </div>
+          ) : (
+          <>
+          <div className="pane-b">
+            <div ref={afWrap} className={"af-wrap" + (afOpen ? " open" : "")}>
+              {/* Chromatic sheen until the first file is uploaded (23 Nov, her pick of the animation options). */}
+              <button className={"af-btn" + (files.length === 0 ? " af-chromatic" : "")} aria-haspopup="menu" aria-expanded={afOpen} onClick={() => setAfOpen(!afOpen)}>
+                <IconPlus size={14} /> Add files
+              </button>
+              <div className="af-menu" role="menu" aria-label="Add files">
+                <button role="menuitem" className="af-item" onClick={() => { setAfOpen(false); setUploadModal("folder"); }}><IconFolder size={16} /> Choose folder</button>
+                <button role="menuitem" className="af-item" onClick={() => { setAfOpen(false); setUploadModal("files"); }}><IconFiles size={16} /> Bulk upload</button>
+                <button role="menuitem" className="af-item" onClick={() => { setAfOpen(false); setUploadModal("zip"); }}><IconFileZip size={16} /> Upload zip</button>
+                <input ref={folderPick} type="file" multiple hidden {...({ webkitdirectory: "" } as object)} onChange={e => { addPicked(e.target.files); e.target.value = ""; }} />
+                <input ref={bulkPick} type="file" multiple hidden onChange={e => { addPicked(e.target.files); e.target.value = ""; }} />
+                <input ref={zipPick} type="file" accept=".zip,application/zip" hidden onChange={e => { addPicked(e.target.files); e.target.value = ""; }} />
+              </div>
+            </div>
+
+            {FEAT.progressBar && (
+              <>
+                <div className="wf-head">
+                  <span className="wf-label" style={{ margin: 0 }}>Progress</span>
+                  <span className="wf-count">{doneCount} of 10 done</span>
+                </div>
+                <div className="pbar" style={{ margin: "0 2px 10px" }}>{doneCount > 0 && <span style={{ width: `${(doneCount / skills.length) * 100}%` }} />}</div>
+              </>
+            )}
+
+            <div className="stages">
+            {skills.map((s, i) => {
+              const isDone = i < doneCount || (i === skillIdx && phase === "done");
+              const st = isDone ? "" : i === skillIdx
+                ? phase === "review" ? "Final approval required" : `In progress - ${subIdx + 1} of ${s.subs.length} sub-skills`
+                : "Waiting";
+              const isActive = !isDone && i === skillIdx;
+              const cls = isDone ? "skill done" : isActive ? "skill active" : "skill";
+              const Icon = ICONS[s.icon] || IconBolt;
+              return (
+                <div key={s.n} className="stage-li">
+                  <button className={cls + (expanded === i ? " open" : "")} onClick={() => setExpanded(expanded === i ? null : i)} aria-expanded={expanded === i}>
+                    <div className="dot">{isDone ? <IconCheck size={15} /> : <Icon size={15} />}{isActive && <span className="pulse" />}</div>
+                    <div className="tx">
+                      <div className="nm">{s.name}</div>
+                      <div className="st">{isDone ? <span className="done-tick"><IconCircleCheckFilled size={15} /></span> : st}</div>
+                      {FEAT.progressBar && i === skillIdx && phase !== "done" && (
+                        <div className="pbar">{subIdx > 0 && <span style={{ width: `${(subIdx / s.subs.length) * 100}%` }} />}</div>
+                      )}
+                    </div>
+                  </button>
+                  {expanded === i && (
+                    <div className="subs">
+                      {s.subs.map((sub, j) => {
+                        const ss = i === skillIdx ? subStatus(j) : i < doneCount ? "done" : "wait";
+                        // Human gate: every skill's last sub-skill is the human review (doc: all 10 End lines),
+                        // plus skill 1's upload step. Everything else is automated (BAM bull glyph).
+                        const isHuman = j === s.subs.length - 1 || (s.n === 1 && j === 0);
+                        return (
+                          <div key={sub.id} className={"sub-row" + (ss === "done" ? " done" : ss === "run" || ss === "review" ? " act" : "")}>
+                            <span className="sd" />{sub.name}
+                            <span className="mode">{ss === "done" && <span className="done-tick"><IconCircleCheckFilled size={14} /></span>}<span className="mode-icon">{isHuman ? <HumanGateIcon size={14} /> : <img className="bull" src={bullHead} alt="Automated" />}</span></span>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+            </div>
+          </div>
+          </>
+          )}
+        </section>
+
+        {/* MIDDLE - assistant chat */}
+        <section className={"pane mid" + (assistantCollapsed ? " hair" : "")} style={{ order: paneOrder.indexOf("mid") }} data-layout-pane="mid" data-opens={assistantCollapsed ? hairOpens("mid") : undefined}>
+          {assistantCollapsed ? (
+            <PaneHairline opens={hairOpens("mid")} label="Show assistant" onRestore={() => setAssistantCollapsed(false)} />
+          ) : (
+          <>
+          <div className="pane-h" {...paneHeaderProps}>
+            <button className="iconbtn sm pane-swap" onClick={() => swapPane("mid")} aria-label="Swap the assistant pane one place left" title="Swap pane left"><SwapIcon /></button>
+            <div className="assistant-title"><h2 className="assistant-heading">BuLLM Assistant</h2></div>
+            <button className="iconbtn sm assistant-hide" onClick={() => setAssistantCollapsed(true)} aria-expanded={true} aria-label="Hide assistant" title="Hide assistant">
+              <IconLayoutSidebarLeftCollapse size={14} />
+            </button>
+          </div>
+          <div className="pane-b">
+            {chatEmpty && (
+              <div className="chat-welcome">
+                <div className="chat-empty">
+                  <span className="ce-bull"><img src={bullHead} alt="" /></span>
+                  <h3 className="ce-hello">How can BuLLM help you today?</h3>
+                </div>
+                {smartTagsBlock}
+              </div>
+            )}
+            {greetLeaving && !chatEmpty && (
+              <div className="chat-empty ce-leaving" aria-hidden="true">
+                <span className="ce-bull"><img src={bullHead} alt="" /></span>
+                <h3 className="ce-hello">How can BuLLM help you today?</h3>
+              </div>
+            )}
+            {msgs.map((m, i) => (
+              <Fragment key={i}>
+                <div className={"msg " + m.who}>
+                  <div><div className="who">{m.who === "ai" ? "Assistant" : "You"}</div><div className="b">{m.text}</div></div>
+                </div>
+                {i === 0 && m.who === "me" && goalText && (
+                  <div className="msg ai">
+                    <div><div className="who">Assistant</div><div className="b gd-b">
+                      <GoalDraft tail={goalText.startsWith(GOAL_PREFIX) ? goalText.slice(GOAL_PREFIX.length) : goalText} />
+                    </div></div>
+                  </div>
+                )}
+              </Fragment>
+            ))}
+            {thinking && (
+              <div className="msg ai think">
+                <div><div className="who">Assistant</div><div className="b think-b">
+                  <img className="think-bull" src={bullHead} alt="" />
+                  <span className="think-word" key={thinkIdx}>{THINK_WORDS[thinkIdx]}</span>
+                  <span className="think-dots" aria-hidden="true"><i /><i /><i /></span>
+                </div></div>
+              </div>
+            )}
+            <div ref={chatEnd} />
+          </div>
+          {!chatEmpty && smartTagsBlock}
+          <div className="composer">
+            <div className="composer-pill">
+              {listening ? (
+                <div className="wave" aria-live="polite">
+                  {dic.levels.map((v, i) => <span key={i} className="wbar" style={{ height: `${6 + v * 24}px` }} />)}
+                  <span className="wave-t">{dic.phase === "requesting" ? "Requesting microphone..." : elapsed}</span>
+                </div>
+              ) : (
+                <input className="in" value={draft} placeholder="Ask BuLLM"
+                  onChange={e => setDraft(e.target.value)} onKeyDown={e => e.key === "Enter" && sendChat()} />
+              )}
+              {dictationSupported && (
+                <button className={"micb" + (listening ? " live" : "")} aria-label={listening ? "Stop dictation" : "Dictate"}
+                  onClick={() => listening ? stopDictation() : startDictation(draft, setDraft)}>
+                  {listening ? <IconPlayerStop size={18} /> : <IconMicrophone size={18} />}
+                </button>
+              )}
+              <button className="sendb" onClick={() => sendChat()} aria-label="Send"><IconSend size={18} /></button>
+            </div>
+          </div>
+          {dic.phase === "blocked" && <div className="dict-hint">Microphone blocked - allow mic access in the browser to dictate, or type instead.</div>}
+          {dic.error && <div className="dict-hint">{dic.error}</div>}
+          </>
+          )}
+        </section>
+
+        {/* RIGHT - steps output */}
+        <section className={"pane right" + (rightCollapsed ? " hair" : "")} style={{ order: paneOrder.indexOf("right") }} data-layout-pane="right" data-opens={rightCollapsed ? hairOpens("right") : undefined}>
+          {rightCollapsed ? (
+            <PaneHairline opens={hairOpens("right")} label="Show output" onRestore={() => setRightCollapsed(false)} />
+          ) : (
+          <>
+          <div className="pane-h" {...paneHeaderProps}>
+            <button className="iconbtn sm pane-swap" onClick={() => swapPane("right")} aria-label="Swap the output pane one place left" title="Swap pane left"><SwapIcon /></button>
+            <IconBolt size={16} />
+            <div><h2>Output</h2>
+              <div className="sub">{skill ? `${skill.name} - ${skill.subs[Math.min(subIdx, skill.subs.length - 1)].name}${phase === "review" ? " (human)" : ""}` : "See your skill flowing here"}</div>
+            </div>
+            <button className="iconbtn sm assistant-hide" style={{ marginLeft: "auto" }} onClick={() => setRightCollapsed(true)} aria-expanded={true} aria-label="Hide output" title="Hide output">
+              <IconLayoutSidebarRightCollapse size={14} />
+            </button>
+          </div>
+          <div className="pane-b">
+            {!skill && (
+              <>
+                {files.length > 0 && (
+                <div className="ocard">
+                  <h3><span className="oi"><IconFileSpreadsheet size={15} /></span>Uploaded files</h3>
+                  {files.map(f => (
+                    <div className="orow" key={f.name}><IconFileSpreadsheet size={14} /><span className="n">{f.name}</span>
+                      {f.status === "scanned"
+                        ? <span className="m" style={{ color: "var(--blue)", display: "inline-flex", alignItems: "center" }} title="Scanned" role="img" aria-label="Scanned"><IconCircleCheckFilled size={15} /></span>
+                        : <span className="m" style={{ color: "var(--ink2)" }}>Scanning...</span>}
+                    </div>
+                  ))}
+                </div>
+                )}
+                <WaitingForFiles dark={theme === "dark"} />
+              </>
+            )}
+            {skill && FEAT.reviewPanel && skill.n <= 10 && phase === "running" && (
+              // Skills 1-10 running output (her 24 Nov wireframes): her step labels,
+              // one by one, Status Mark circles linked by a dotted line, green on done.
+              <SkillRunSteps skillNo={skill.n} subIdx={subIdx} />
+            )}
+            {skill && !(FEAT.reviewPanel && skill.n <= 10 && phase === "running") && skill.subs.map((sub, j) => {
+              const ss = subStatus(j);
+              if (phase === "done" && j === skill.subs.length - 1) return null;
+              if (FEAT.reviewPanel && phase === "review" && skill.n === 1) {
+                // Skill 1 review: the right pane is the review output only (approved
+                // wireframe) - earlier sub-skill progress stays visible in the left rail.
+                if (j !== skill.subs.length - 1) return null;
+                return (
+                  <InputStandardisationReview key={sub.id}
+                    dark={theme === "dark"}
+                    onApprove={approve} />
+                );
+              }
+              if (FEAT.reviewPanel && phase === "review" && skill.n >= 2 && skill.n <= 9) {
+                // Skills 2-9 review: the right pane is that skill's output (her 18 Nov 2026
+                // list) plus the human Action button; earlier sub-skill progress stays in the rail.
+                if (j !== skill.subs.length - 1) return null;
+                return (
+                  <ReviewShell key={sub.id}
+                    nextSkillNo={skill.n + 1}
+                    onApprove={approve}>
+                    <SkillReviewBody skillNo={skill.n} dark={theme === "dark"} />
+                  </ReviewShell>
+                );
+              }
+              if (FEAT.reviewPanel && phase === "review" && j === skill.subs.length - 1) {
+                const checks = REVIEW_CHECKS[skill.n] || [`${skill.name} output ready`, skill.hook.replace("Hook passes:", "Hook will pass:")];
+                const next = skillIdx < skills.length - 1 ? skills[skillIdx + 1].name : null;
+                return (
+                  <div className="rcard" key={sub.id}>
+                    <div className="rh"><div className="ri"><HumanGateIcon size={18} /></div>
+                      <div><h3>Ready for your review</h3><div className="rs">Nothing moves on until you approve</div></div></div>
+                    <div className="rb"><div className="rl">What you are confirming</div>
+                      {checks.map(c => <div className="rcheck" key={c}><span className="ci"><IconCheck size={14} /></span>{c}</div>)}</div>
+                    <div className="rf">
+                      <button className="rbtn" onClick={approve} title={next ? `Approve this output and start ${next}` : "Approve the quote and send it to the client"}><IconCheck size={16} /> {next ? `Approve - start ${next}` : "Approve and send quote"}</button>
+                      {!rejectOpen ? (
+                        <button className="rbtn ghost" onClick={() => setRejectOpen(true)}><IconX size={16} /> Send back with note</button>
+                      ) : (
+                        <div className="reject-form">
+                          <textarea className="reject-note" rows={2} placeholder="Note for the rework - what should change" value={rejectNote}
+                            onChange={e => setRejectNote(e.target.value)} aria-label="Note for the rework" />
+                          <div className="reject-actions">
+                            <button className="rbtn ghost" onClick={() => { setRejectOpen(false); setRejectNote(""); }}>Cancel</button>
+                            <button className="rbtn reject" onClick={() => sendBack()}><IconX size={16} /> Send back</button>
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                );
+              }
+              if (ss === "wait") return null;
+              const chips: Record<string, string> = { run: "Running", wait: "Queued", review: "Review" };
+              return (
+                <div key={sub.id}>
+                  {sub.steps.map((stp, k) => {
+                    const st = ss === "done" ? "done" : ss === "review" ? (k === sub.steps.length - 1 ? "review" : "done") : k === 0 ? "run" : "wait";
+                    return (
+                      <div key={stp.name} className={"step" + (st === "done" ? " done" : st === "run" ? " run" : "")}>
+                        <div className="si">{st === "done" ? <IconCheck size={12} /> : stp.mode === "human" ? <HumanGateIcon size={13} /> : <img className="bull" src={bullHead} alt="Automated" />}</div>
+                        <div className="st-t"><div className="st-n">{stp.name}</div><div className="st-m">{stp.note}</div></div>
+                        {st !== "done" && <span className={"chip " + st}>{chips[st]}</span>}
+                      </div>
+                    );
+                  })}
+                  {/* Outputs land only when the sub-skill finishes (19 Nov 2026, per user): while it
+                      runs, the pane shows its steps with the Running state and no output cards yet. */}
+                  {ss !== "run" && (OUTPUTS[sub.id] || []).map((c: OutCard) => (
+                    <div className="ocard" key={c.title}>
+                      <h3><span className="oi">{(() => { const I = ICONS[c.icon] || IconFileSpreadsheet; return <I size={15} />; })()}</span>{c.title}</h3>
+                      {c.editor && <CoverLetterEditor content={c.editor} />}
+                      {c.grid && <BomGrid dark={theme === "dark"} columns={c.grid.columns} rows={c.grid.rows} />}
+                      {(c.rows || []).map(r => <div className="kv" key={r.k}><span className="k">{r.k}</span><span className="v" style={r.tone ? { color: `var(--${r.tone})` } : undefined}>{r.v}</span></div>)}
+                      {(c.files || []).map(f => <div className="orow" key={f.name}><IconFileSpreadsheet size={14} /><span className="n">{f.name}</span><span className="m">{f.meta}</span></div>)}
+                      {(c.links || []).map(l => <div className="orow" key={l.name}><IconLink size={14} /><span className="n">{l.name}</span><span className="m">{l.meta}</span></div>)}
+                      {(c.risks || []).length > 0 && <div style={{ marginTop: 8 }}>{(c.risks || []).map(r => <span className="risk" key={r}><IconAlertTriangle size={12} /> {r}</span>)}</div>}
+                    </div>
+                  ))}
+                </div>
+              );
+            })}
+            {phase === "done" && (
+              <div className="ocard"><h3><span className="oi"><IconCheck size={15} /></span>Run complete</h3>
+                <div className="kv"><span className="k">Quote sent to client</span><span className="v" style={{ color: "var(--blue)" }}>Yes</span></div>
+                <div className="kv"><span className="k">Client quote</span><span className="v" style={{ color: "var(--blue)" }}>Rs 10,00,000</span></div>
+              </div>
+            )}
+          </div>
+          {!skill && phase === "idle" && files.length > 0 && files.every(f => f.status === "scanned") && (
+            <div className="actionbar">
+              <div className="hk">Files scanned. Documents is ready.</div>
+              <button className="abtn" onClick={startRun} title="Start the agent on the uploaded files"><IconBolt size={16} /> Start</button>
+            </div>
+          )}
+          {skill && phase !== "done" && !FEAT.reviewPanel && (
+            <div className="actionbar">
+              <div className="hk">{phase === "review" ? "Final approval required." : "Automated workflow - no intermediate approvals."}</div>
+              {phase === "review" && (
+                <button className="abtn" onClick={approve} title="Approve the quote and send it to the client">
+                  <IconCheck size={16} /> Approve and send quote
+                </button>
+              )}
+            </div>
+          )}
+          {skill && phase !== "done" && FEAT.reviewPanel && phase !== "review" && (
+            <div className="actionbar">
+              <div className="hk"><IconPlugConnected size={13} /> {skill.hook}</div>
+            </div>
+          )}
+          </>
+          )}
+        </section>
+        {hint && (
+          <div className="pane-hint" style={{ left: hint.x, top: hint.y }} role="dialog" aria-label="Panes can be rearranged">
+            <p>Drag a pane by its header, or click its swap icon, to rearrange your workspace.</p>
+            <div className="pane-hint-actions">
+              <button type="button" className="pane-hint-ok" onClick={hintDone}>Got it</button>
+              <button type="button" className="pane-hint-later" onClick={() => setHint(null)}>Show me again later</button>
+            </div>
+          </div>
+        )}
       </div>
+      )}
+      {uploadModal && (
+        <div className="modal-veil" onClick={() => { setUploadModal(null); setDropOver(false); }}>
+          <div className="modal" role="dialog" aria-label="Add files" onClick={e => e.stopPropagation()}>
+            <div className="modal-h">
+              <h3>{uploadModal === "folder" ? "Choose folder" : uploadModal === "zip" ? "Upload zip" : "Bulk upload"}</h3>
+              <button className="iconbtn sm" onClick={() => setUploadModal(null)} aria-label="Close add files"><IconX size={14} /></button>
+            </div>
+            <div
+              className={"up-drop" + (dropOver ? " over" : "")}
+              onDragOver={e => { e.preventDefault(); setDropOver(true); }}
+              onDragLeave={() => setDropOver(false)}
+              onDrop={e => {
+                e.preventDefault();
+                const dropped = Array.from(e.dataTransfer.files);
+                addPicked(uploadModal === "zip" ? dropped.filter(f => /\.zip$/i.test(f.name)) : dropped);
+              }}
+            >
+              <IconFiles size={22} />
+              <span>Drag and drop {uploadModal === "zip" ? "a zip file" : "files"} here</span>
+              <span className="up-or">or</span>
+              <button className="rbtn ghost up-browse" onClick={() => (uploadModal === "folder" ? folderPick : uploadModal === "zip" ? zipPick : bulkPick).current?.click()}>
+                {uploadModal === "folder" ? "Browse folders" : "Browse files"}
+              </button>
+            </div>
+            <p className="up-types">Allowed file types: {uploadModal === "zip" ? ".zip" : SUPPORTED_UPLOAD_TYPES.join(", ")}</p>
+          </div>
+        </div>
+      )}
+      {runsOpen && (() => {
+        const runs = loadRuns();
+        const openRun = runs.find(r => r.id === openRunId) || null;
+        return (
+        <div className="modal-veil" onClick={() => setRunsOpen(false)}>
+          <div className="modal wide" role="dialog" aria-label="Run history" onClick={e => e.stopPropagation()}>
+            <div className="modal-h">
+              <h3>{openRun ? "Run trace" : "Run history"}</h3>
+              <span className="demo-chip">Demo</span>
+              {openRun && <button className="rbtn ghost" onClick={() => setOpenRunId(null)}>All runs</button>}
+              <button className="iconbtn sm" onClick={() => setRunsOpen(false)} aria-label="Close run history"><IconX size={14} /></button>
+            </div>
+            {!openRun ? (
+              runs.length === 0 ? (
+                <p className="modal-sub">No runs yet. Start a run and it will be recorded here.</p>
+              ) : runs.map(r => (
+                <button className="mrow" key={r.id} onClick={() => setOpenRunId(r.id)}>
+                  <span className="mi"><IconHistory size={16} /></span>
+                  <div className="mt">
+                    <div className="mn">{r.rfq} - {new Date(r.startedAt).toLocaleString()}</div>
+                    <div className="ms">{Math.max(1, Math.round((r.endedAt - r.startedAt) / 1000))}s - {r.files.length} input file(s){r.note ? ` - note: ${r.note}` : ""}</div>
+                  </div>
+                  <span className={"chip st-" + r.status}>{statusLabel(r.status)}</span>
+                </button>
+              ))
+            ) : (
+              <div className="trace">
+                <p className="modal-sub"><IconEye size={13} /> View only - what the agents read, decided and did in this run.</p>
+                <div className="trace-row"><span className="tk">Outcome</span><span className={"chip st-" + openRun.status}>{statusLabel(openRun.status)}</span></div>
+                {openRun.note && <div className="trace-row"><span className="tk">Your note</span><span>{openRun.note}</span></div>}
+                <div className="trace-row"><span className="tk">Read</span><span>{openRun.files.length ? openRun.files.join(", ") : "No input files recorded"}</span></div>
+                {skills.map((s, i) => {
+                  const reached = i < openRun.reachedSkill;
+                  return (
+                    <div className={"trace-skill" + (reached ? "" : " dim")} key={s.n}>
+                      <div className="ts-h">{reached ? <IconCircleCheckFilled size={14} /> : <IconX size={14} />} {s.name}{!reached && " - not reached"}</div>
+                      {reached && s.subs.map(sub => (
+                        <div className="ts-sub" key={sub.id}>
+                          <div className="ts-sn">{sub.id} {sub.name}</div>
+                          {sub.steps.map(st => (
+                            <div className="ts-step" key={st.name}>
+                              {st.mode === "human" ? <HumanGateIcon size={13} /> : <img src={bullHead} alt="" />}
+                              <span>{st.name}</span>
+                              <span className="ts-note">{st.note}</span>
+                            </div>
+                          ))}
+                          {(OUTPUTS[sub.id] || []).map((c: OutCard) => (
+                            <div className="ts-out" key={c.title}>Output: {c.title}{c.rows ? " - " + c.rows.map(x => `${x.k}: ${x.v}`).join(", ") : ""}</div>
+                          ))}
+                        </div>
+                      ))}
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        </div>
+        );
+      })()}
     </div>
-  )
+  );
 }

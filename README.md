@@ -1,6 +1,6 @@
-# AI driven mini ERP — three-pane UI
+# AI driven mini ERP — BuLLM Golden UI
 
-A working UI for an Ayurvedic manufacturer: one shell, four workflows, mock data throughout.
+Built on the Golden UI template. Four agents for an Ayurvedic manufacturer, on one three-pane shell, with mock data throughout.
 
 ## Run it
 
@@ -9,32 +9,39 @@ npm install
 npm run dev
 ```
 
-Open the URL Vite prints (http://localhost:5173). `npm run build` produces a static build in `dist/`.
+Open the URL Vite prints. `?demo` skips the sign-in page, `?demo=1&theme=dark` opens in dark.
 
-## What is here
+## The shell
 
-- **Left pane** — the four workflows: Documents, Production, Stock and dispatch, Compliance. The active one opens to show its steps and where the run has got to.
-- **Middle pane** — the conversation. The MD asks; the assistant answers from the plant's records, shows the step progress, and stops at an approval card. The ask field is docked at the bottom.
-- **Right pane** — the output: the record, tables, versions and the missing papers.
+- **Left rail** — the four agents as an accordion, each opening onto its four steps. Icon-only when the rail is collapsed. A completed step carries the green circled tick.
+- **Middle pane** — the BuLL mark and the empty state, smart tags above the ask bar, "Ask BuLLM" as the placeholder. Once the conversation starts the tags drop away and the run steps and review appear here.
+- **Right pane** — the output: cards, grids, files and links, then the review card and the single approve button.
+
+Panes can be swapped by dragging a header, and collapse to a hairline. Light and dark.
+
+## The four agents and their steps
+
+| Agent | Steps |
+| --- | --- |
+| Documents | Intake, Classify, Verify, Retrieve |
+| Production | Dispense, Record, Test, Release |
+| Stock and dispatch | Reconcile, Expiry, Trace, Dispatch |
+| Compliance | Register, Assign, Watch, Evidence |
 
 ## Swapping the flow
 
-Every workflow and its steps live in one file:
+Every agent, its steps, and the output for each step live in one file:
 
 ```
-src/data/workflows.ts
+src/data.ts
 ```
 
-Each entry holds the name, the steps, the messages, the progress rows, the approval and the output blocks. The shell, the panes, the assistant and the approval behaviour read from that file and do not need to change. Replace the file and the UI follows.
+Replace that file and the shell follows. Nothing in the panes or the components needs to change.
 
 ## Data
 
-All data is mock: formulations, batch records, CoA parameters, QC tests, licence types, expiry lots, orders. Company name, people, suppliers, distributors, licence numbers and document numbers are placeholders. Nothing here connects to a real system.
+Mock only. Company, people, suppliers, distributors, licence numbers and document numbers are placeholders: Ayur Manufacturing, roles instead of names, PLACEHOLDER/25D/0000 style licence numbers, Unit 1 · Industrial Estate, Supplier A and Distributor A to E. The domain is real: Ayurvedic formulations, CoA parameters, QC tests, licence types, batch records.
 
 ## Stack
 
-Vite, React, TypeScript. No other runtime libraries.
-
-## Deploy
-
-Any static host. `npm run build` then serve `dist/`. Vite is configured with a relative base, so it also works from a subfolder.
+Vite, React, TypeScript, the Golden UI template's own component set. No new libraries beyond what the template already uses.

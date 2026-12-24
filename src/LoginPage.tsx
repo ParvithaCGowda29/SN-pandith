@@ -1,0 +1,219 @@
+// /login: golden login card (layout, tokens, panel art, form behaviour) with
+// placeholder product branding. Sign-in for the demo: one fixed credential -
+// digibull@gmail.com / digibull123. Every other email or password is refused.
+import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
+import { IconAlertTriangle, IconCheck, IconEye, IconEyeOff, IconLoader2 } from "@tabler/icons-react";
+import panel from "./assets/login/bull-panel.png";
+import "./login.css";
+
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const DEMO_EMAIL = "digibull@gmail.com";
+const DEMO_PASSWORD = "digibull123";
+
+const LOGIN_MESSAGES = [
+  { headline: "From upload to reviewed output.", flow: "Upload files > Process > Review" },
+  { headline: "Watch each step as it runs.", flow: "Steps > Status marks > Review" },
+  { headline: "Human gates keep control.", flow: "Review > Approve > Hand off" },
+];
+
+export function LoginPage({ theme, onSignIn }: { theme: "light" | "dark"; onSignIn: () => void }) {
+  useEffect(() => {
+    const t = document.title;
+    document.title = "Sign in · Golden UI template";
+    return () => { document.title = t; };
+  }, []);
+
+  return (
+    <main className="login-page">
+      <div className="login-card">
+        <Showcase />
+        <section className="login-left">
+          <div className="login-brand">
+            <span
+              className="login-lockup"
+              style={{ display: "inline-block", padding: "8px 16px", border: "1.5px dashed #94A3B8", borderRadius: 10, fontWeight: 700, fontSize: 15 }}
+            >
+              Product logo
+            </span>
+          </div>
+          <h1 className="login-title">Welcome back</h1>
+          <p className="login-lede">Sign in to your workspace.</p>
+          <SignInForm onSignIn={onSignIn} />
+          <p className="login-note">Access is invite-only. Contact your administrator for an account.</p>
+        </section>
+      </div>
+    </main>
+  );
+}
+
+function SignInForm({ onSignIn }: { onSignIn: () => void }) {
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [show, setShow] = useState(false);
+  const [keep, setKeep] = useState(false);
+  const [errors, setErrors] = useState<{ email?: string; password?: string }>({});
+  const [status, setStatus] = useState<"idle" | "busy" | "ok">("idle");
+  const [caps, setCaps] = useState(false);
+  const [forgot, setForgot] = useState(false);
+  const [alert, setAlert] = useState<string | null>(null);
+  const emailRef = useRef<HTMLInputElement>(null);
+  const pwRef = useRef<HTMLInputElement>(null);
+  const busy = status !== "idle";
+
+  const onKey = (e: KeyboardEvent<HTMLInputElement>) => setCaps(e.getModifierState("CapsLock"));
+
+  async function submit(e: FormEvent) {
+    e.preventDefault();
+    if (busy) return;
+    const next = {
+      email: EMAIL_RE.test(email.trim()) ? undefined : "Enter a valid work email",
+      password: password ? undefined : "Enter your password",
+    };
+    setErrors(next);
+    setAlert(null);
+    if (next.email) return emailRef.current?.focus();
+    if (next.password) return pwRef.current?.focus();
+    setStatus("busy");
+    // Demo sign-in: brief pause, then the one fixed credential is checked.
+    await new Promise(resolve => window.setTimeout(resolve, 600));
+    if (email.trim().toLowerCase() !== DEMO_EMAIL || password !== DEMO_PASSWORD) {
+      setStatus("idle");
+      setPassword("");
+      setAlert("Email or password is incorrect.");
+      requestAnimationFrame(() => pwRef.current?.focus());
+      return;
+    }
+    setStatus("ok");
+    window.setTimeout(onSignIn, 600);
+  }
+
+  return (
+    <form className="login-form" noValidate onSubmit={submit}>
+      <div className="login-field">
+        <label htmlFor="login-email">Work email</label>
+        <input
+          id="login-email" ref={emailRef} type="email" autoComplete="username"
+          placeholder="you@abc1.com" autoFocus
+          value={email} onChange={e => setEmail(e.target.value)} disabled={busy}
+          aria-invalid={!!errors.email} aria-describedby={errors.email ? "login-email-err" : undefined}
+        />
+        {errors.email && <p id="login-email-err" className="login-err"><IconAlertTriangle size={13} aria-hidden />{errors.email}</p>}
+      </div>
+
+      <div className="login-field">
+        <label htmlFor="login-password">Password</label>
+        <div className="login-pw">
+          <input
+            id="login-password" ref={pwRef} type={show ? "text" : "password"} autoComplete="current-password"
+            placeholder="Enter your password"
+            value={password} onChange={e => setPassword(e.target.value)}
+            onKeyDown={onKey} onKeyUp={onKey} onBlur={() => setCaps(false)} disabled={busy}
+            aria-invalid={!!errors.password}
+            aria-describedby={[errors.password && "login-pw-err", caps && "login-caps"].filter(Boolean).join(" ") || undefined}
+          />
+          <button
+            type="button" className="login-eye" onClick={() => setShow(s => !s)} aria-pressed={show}
+            aria-label={show ? "Hide password" : "Show password"} disabled={busy}
+          >
+            {show ? <IconEyeOff size={20} aria-hidden /> : <IconEye size={20} aria-hidden />}
+          </button>
+        </div>
+        {errors.password && <p id="login-pw-err" className="login-err"><IconAlertTriangle size={13} aria-hidden />{errors.password}</p>}
+        {caps && <p id="login-caps" className="login-hint">Caps Lock is on.</p>}
+      </div>
+
+      <div className="login-row">
+        <label className="login-check">
+          <input type="checkbox" checked={keep} onChange={e => setKeep(e.target.checked)} disabled={busy} />
+          Keep me signed in
+        </label>
+        <button type="button" className="login-link" onClick={() => setForgot(true)} aria-expanded={forgot} aria-controls="login-forgot">
+          Forgot password?
+        </button>
+      </div>
+      <p id="login-forgot" className="login-hint" role="status">{forgot ? "Password reset runs through IT - mail it@abc1.com from your work email." : ""}</p>
+      {alert && <div className="login-alert" role="alert"><IconAlertTriangle size={15} aria-hidden />{alert}</div>}
+
+      <button type="submit" className={`login-submit ${status}`} aria-disabled={busy}>
+        {status === "busy"
+          ? <><IconLoader2 size={18} className="spin" aria-hidden />Signing in</>
+          : status === "ok"
+            ? <><IconCheck size={18} aria-hidden />Signed in</>
+            : "Sign in"}
+      </button>
+    </form>
+  );
+}
+
+const ROTATE_MS = 6000;
+
+function Showcase() {
+  const n = LOGIN_MESSAGES.length;
+  const [i, setI] = useState(0);
+  const [prev, setPrev] = useState<number | null>(null);
+  const [manual, setManual] = useState(false);
+  const [held, setHeld] = useState(false);
+  const [hidden, setHidden] = useState(() => document.hidden);
+  const [restart, setRestart] = useState(0);
+  const cur = useRef(0);
+
+  const show = (to: number, byUser: boolean) => {
+    const next = ((to % n) + n) % n;
+    if (next === cur.current) return;
+    setPrev(cur.current);
+    cur.current = next;
+    setI(next);
+    setManual(byUser);
+    if (byUser) setRestart(r => r + 1);
+  };
+
+  useEffect(() => {
+    const f = () => setHidden(document.hidden);
+    document.addEventListener("visibilitychange", f);
+    return () => document.removeEventListener("visibilitychange", f);
+  }, []);
+  useEffect(() => {
+    if (held || hidden || n < 2) return;
+    const t = setInterval(() => show(cur.current + 1, false), ROTATE_MS);
+    return () => clearInterval(t);
+  }, [held, hidden, n, restart]);
+
+  const m = LOGIN_MESSAGES[i];
+  const old = prev !== null ? LOGIN_MESSAGES[prev] : null;
+  return (
+    <aside className="login-panel" aria-label="Product highlights">
+      <img src={panel} alt="" className="login-panel-art" width={580} height={440} />
+      <div className="login-panel-body">
+        <ul className="login-chips" aria-label="Product areas">
+          <li>N skills</li><li>Human gates</li><li>N reports</li>
+        </ul>
+        <div
+          className="login-rotator" onMouseEnter={() => setHeld(true)} onMouseLeave={() => setHeld(false)}
+          onFocus={() => setHeld(true)} onBlur={e => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setHeld(false); }}
+        >
+          <div className="login-quote" aria-live={manual ? "polite" : "off"}>
+            {old && (
+              <div key={`o${prev}`} className="login-quote-text out" aria-hidden onAnimationEnd={() => setPrev(null)}>
+                <p className="login-quote-head">{old.headline}</p><p className="login-quote-flow">{old.flow}</p>
+              </div>
+            )}
+            <div key={i} className="login-quote-text in">
+              <p className="login-quote-head">{m.headline}</p><p className="login-quote-flow">{m.flow}</p>
+            </div>
+          </div>
+          <div className="login-controls">
+            <div className="login-dots">
+              {LOGIN_MESSAGES.map((_, k) => (
+                <button
+                  key={k} type="button" className="login-dot" aria-label={`Show message ${k + 1} of ${n}`}
+                  aria-current={k === i ? "true" : undefined}
+                  onClick={() => show(k, true)}
+                />
+              ))}
+            </div>
+          </div>
+        </div>
+      </div>
+    </aside>
+  );
+}

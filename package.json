@@ -1,5 +1,5 @@
 {
-  "name": "ayur-mini-erp",
+  "name": "golden-ui-template",
   "private": true,
   "version": "0.1.0",
   "type": "module",
@@ -9,14 +9,29 @@
     "preview": "vite preview"
   },
   "dependencies": {
-    "react": "^18.3.1",
-    "react-dom": "^18.3.1"
+    "@fontsource/inter": "^5.3.0",
+    "@refinedev/core": "^5.0.12",
+    "@tabler/icons-react": "^3.49.0",
+    "@tiptap/pm": "^3.31.4",
+    "@tiptap/react": "^3.31.4",
+    "@tiptap/starter-kit": "^3.31.4",
+    "@uppy/core": "^6.2.0",
+    "@uppy/dashboard": "^6.0.1",
+    "@uppy/react": "^6.0.0",
+    "ag-grid-community": "^36.2.0",
+    "ag-grid-react": "^36.2.0",
+    "cmdk": "^1.1.1",
+    "fflate": "^0.8.3",
+    "fuse.js": "^7.5.0",
+    "react": "^19.3.0",
+    "react-dom": "^19.3.0",
+    "xlsx": "https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz"
   },
   "devDependencies": {
-    "@types/react": "^18.3.12",
-    "@types/react-dom": "^18.3.1",
-    "@vitejs/plugin-react": "^4.3.4",
-    "typescript": "^5.6.3",
-    "vite": "^5.4.11"
+    "@types/react": "^19.3.0",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.1.2",
+    "typescript": "^7.0.2",
+    "vite": "^8.3.2"
   }
 }

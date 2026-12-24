@@ -1,0 +1,7 @@
+.runsteps { display:flex; flex-direction:column; gap:8px; padding:6px 2px; }
+.rs-step { position:relative; display:flex; align-items:center; gap:9px; padding:7px 10px; border-radius:8px; font-size:13px; color:var(--ink); border:1px solid transparent; animation:rs-in 300ms ease-out; }
+.rs-step.running { background:var(--bluefill); border-color:var(--line); }
+/* dark: --bluefill is the solid button blue, which would swallow the Status Mark - keep the pill a soft tint instead */
+[data-theme="dark"] .rs-step.running { background:color-mix(in srgb, var(--blue) 18%, transparent); border-color:color-mix(in srgb, var(--blue) 35%, transparent); }
+.rs-step:not(:last-child)::after { content:""; position:absolute; left:16.5px; top:calc(100% - 7px); height:22px; border-left:2px dotted color-mix(in srgb, var(--ink2) 45%, transparent); }
+@keyframes rs-in { from { opacity:0; transform:translateY(4px); } to { opacity:1; transform:none; } }

@@ -1,0 +1,155 @@
+// Workflow content for the Ayurvedic manufacturing demo, in one file.
+// Four agents, sixteen steps. Replace names, notes and outputs here; the shell
+// reads everything from this file. Mock data only, all identities masked.
+
+export type Mode = "human" | "auto";
+export interface Step { name: string; note: string; mode: Mode }
+export interface SubSkill { id: string; name: string; steps: Step[] }
+export interface Skill { n: number; name: string; icon: string; hook: string; subs: SubSkill[] }
+
+const A = (name: string, note: string): Step => ({ name, note, mode: "auto" });
+const H = (name: string, note: string): Step => ({ name, note, mode: "human" });
+
+export const SKILLS: Skill[] = [
+  {
+    n: 1,
+    name: "Documents",
+    icon: "inbox",
+    hook: "Every answer names the record it came from",
+    subs: [
+      { id: "1.1", name: "Intake", steps: [A("every paper in, coded and versioned", "148 documents in 6 registers")] },
+      { id: "1.2", name: "Classify", steps: [A("what it is, which product, which batch", "BMR, MFR, 2 CoA, 2 QC, 1 GRN")] },
+      { id: "1.3", name: "Verify", steps: [H("signed, current, and what is missing", "5 signed · 2 missing")] },
+      { id: "1.4", name: "Retrieve", steps: [A("any record and its lineage in one search", "batch record and its lineage opened")] },
+    ],
+  },
+  {
+    n: 2,
+    name: "Production",
+    icon: "gauge",
+    hook: "The batch record writes itself as the batch runs",
+    subs: [
+      { id: "2.1", name: "Dispense", steps: [A("raw material weighed and issued against the batch", "42 of 42 lots issued at 07:20")] },
+      { id: "2.2", name: "Record", steps: [A("the batch manufacturing record, step by step", "step 6 of 9 · extraction 4 h of 6 h")] },
+      { id: "2.3", name: "Test", steps: [A("in-process and finished QC against specification", "3 of 5 in-process checks in limit")] },
+      { id: "2.4", name: "Release", steps: [H("the QA decision with its sign-off trail", "waits on Test")] },
+    ],
+  },
+  {
+    n: 3,
+    name: "Stock and dispatch",
+    icon: "truck",
+    hook: "One stock pool behind every channel",
+    subs: [
+      { id: "3.1", name: "Reconcile", steps: [A("the books against the godown", "books 5,208 · godown 5,196 · 12 short")] },
+      { id: "3.2", name: "Expiry", steps: [A("what is near expiry, and what to do with it", "6 lots before March · ₹2,14,800")] },
+      { id: "3.3", name: "Trace", steps: [A("which batch went to which party, in one search", "62 batches traced · no lot under recall")] },
+      { id: "3.4", name: "Dispatch", steps: [H("orders out with the invoice and the paperwork", "34 open orders · 12 shippable today")] },
+    ],
+  },
+  {
+    n: 4,
+    name: "Compliance",
+    icon: "clipcheck",
+    hook: "Nothing expires without a warning first",
+    subs: [
+      { id: "4.1", name: "Register", steps: [A("every licence, audit action, deviation and complaint", "7 licences · 5 actions · 2 deviations")] },
+      { id: "4.2", name: "Assign", steps: [A("an owner and a date on each", "every open action has both")] },
+      { id: "4.3", name: "Watch", steps: [A("a warning before the date, not after", "1 licence due in 7 days · 2 past due")] },
+      { id: "4.4", name: "Evidence", steps: [H("the pack an inspector asks for", "9 of 11 documents ready")] },
+    ],
+  },
+];
+
+export interface OutRow { k: string; v: string; tone?: "blue" | "orange" }
+export interface OutCard { title: string; icon: string; rows?: OutRow[]; files?: { name: string; meta: string }[]; risks?: string[]; links?: { name: string; meta: string }[]; editor?: string; grid?: { columns: string[]; rows: string[][] } }
+
+export const OUTPUTS: Record<string, OutCard[]> = {
+  "1.1": [{ title: "Document register", icon: "sheet", rows: [
+    { k: "Documents held", v: "148" }, { k: "Registers", v: "6" },
+    { k: "Versioned this month", v: "26", tone: "blue" }, { k: "Missing or overdue", v: "3", tone: "orange" } ] }],
+  "1.2": [{ title: "Records for BATCH/2026/0142", icon: "table", grid: {
+    columns: ["Record", "Version", "Signed by", "Status"],
+    rows: [
+      ["BMR/0142", "v3.1", "Production + QA", "In force"],
+      ["MFR/01", "v3.1", "QA Head", "In force"],
+      ["CoA/GRN/1191", "1.0", "Supplier A", "In force"],
+      ["QC/2026/0312", "1.0", "Lab Analyst", "In force"],
+      ["CoA/GRN/1188", "-", "-", "Missing"] ] } }],
+  "1.3": [{ title: "Sign-off and gaps", icon: "clipcheck", rows: [
+    { k: "Prepared", v: "Production Supervisor" }, { k: "Checked", v: "Shift Chemist" },
+    { k: "QA review", v: "Waiting", tone: "orange" }, { k: "Release", v: "Blocked", tone: "orange" } ],
+    risks: ["CoA for GRN/2026/1188 is 1 day late", "Balance B-04 calibration is 85 days overdue"] }],
+  "1.4": [{ title: "Record lineage", icon: "link", links: [
+    { name: "GRN/2026/1188", meta: "Goods receipt" }, { name: "QC/2026/0312", meta: "QC result" },
+    { name: "INV/2026/0412", meta: "Invoice" }, { name: "Lot B-2211", meta: "Finished goods" } ] }],
+
+  "2.1": [{ title: "Dispensing", icon: "sheet", rows: [
+    { k: "Lots issued", v: "42 of 42" }, { k: "Short lots", v: "3", tone: "orange" },
+    { k: "Substituted", v: "1 (Amalaki, lot 1191)", tone: "blue" }, { k: "Closed at", v: "07:20" } ] }],
+  "2.2": [{ title: "Batch record", icon: "table", grid: {
+    columns: ["Step", "Time", "Operator", "Status"],
+    rows: [
+      ["Weighing", "06:40", "Production Supervisor", "Done"],
+      ["Dispensing", "07:20", "Store Keeper", "Done"],
+      ["Extraction", "4 h of 6 h", "Production Supervisor", "Running"],
+      ["Honey addition", "-", "-", "Pending"] ] } }],
+  "2.3": [{ title: "QC parameters", icon: "gauge", rows: [
+    { k: "Total ash", v: "3.4% (limit 5.0%)", tone: "blue" },
+    { k: "Acid insoluble ash", v: "0.6% (limit 1.0%)", tone: "blue" },
+    { k: "Alcohol soluble extract", v: "68% (min 60%)", tone: "blue" },
+    { k: "Lead", v: "0.8 ppm (limit 10)", tone: "blue" } ] }],
+  "2.4": [{ title: "Release", icon: "clipcheck", rows: [
+    { k: "Batch", v: "BATCH/2026/0151" }, { k: "Yield", v: "486.5 kg · 97.3%" },
+    { k: "QA decision", v: "Not started", tone: "orange" } ],
+    risks: ["Release waits on the finished-product test"] }],
+
+  "3.1": [{ title: "Reconciliation", icon: "table", rows: [
+    { k: "Books", v: "5,208 units" }, { k: "Godown", v: "5,196 units" },
+    { k: "Difference", v: "12 units", tone: "orange" } ] }],
+  "3.2": [{ title: "Expiry before March", icon: "table", grid: {
+    columns: ["Formulation", "Lot", "Pack", "Qty", "Expires"],
+    rows: [
+      ["Maha Narayana Taila", "B-2211", "200 ml", "186", "02-02-2027"],
+      ["Kunkumadi Taila", "B-2190", "100 ml", "94", "18-02-2027"],
+      ["Ashwagandhadi Lehyam", "B-2177", "500 g", "62", "24-02-2027"],
+      ["Triphala Churna", "B-2168", "250 g", "210", "28-02-2027"] ] } }],
+  "3.3": [{ title: "Trace", icon: "link", links: [
+    { name: "B-2211 · 186 bottles", meta: "In stores" }, { name: "B-2190 · 94 bottles", meta: "Distributor B" },
+    { name: "B-2168 · 210 bottles", meta: "Distributor C" } ] }],
+  "3.4": [{ title: "Dispatch today", icon: "send", files: [
+    { name: "SO-2026-0871.pdf", meta: "Packed" }, { name: "INV-2026-0412.pdf", meta: "Raised" },
+    { name: "Eway-2918-4471.pdf", meta: "Attached" } ],
+    rows: [{ k: "Orders out", v: "12" }, { k: "Value", v: "₹4,62,900", tone: "blue" }] }],
+
+  "4.1": [{ title: "Register", icon: "table", grid: {
+    columns: ["Licence", "Authority", "Number", "Valid till"],
+    rows: [
+      ["Manufacturing 25-D", "State drug control", "PLACEHOLDER/25D/0000", "31-03-2027"],
+      ["GMP 26-D", "State drug control", "PLACEHOLDER/26D/0000", "31-03-2028"],
+      ["Factory licence", "Factories department", "PLACEHOLDER/FL/0000", "31-12-2026"] ] } }],
+  "4.2": [{ title: "Owners and dates", icon: "clipcheck", rows: [
+    { k: "Open actions", v: "5" }, { k: "With an owner", v: "5", tone: "blue" },
+    { k: "Past their date", v: "2", tone: "orange" } ] }],
+  "4.3": [{ title: "Watch", icon: "alert", rows: [
+    { k: "Factory licence", v: "due in 7 days", tone: "orange" },
+    { k: "Pest control records", v: "past due 6 days", tone: "orange" },
+    { k: "Legal metrology", v: "due 31-01-2027" } ],
+    risks: ["Renewal filing has not started"] }],
+  "4.4": [{ title: "Inspection pack", icon: "files", files: [
+    { name: "Licences.pdf", meta: "7 pages" }, { name: "Audit actions.pdf", meta: "Ready" },
+    { name: "Batch records.pdf", meta: "Building" } ] }],
+};
+
+export const CHAT_START: [string, string][] = [
+  ["ai", "Four agents are ready: Documents, Production, Stock and dispatch, Compliance."],
+  ["ai", "Pick one in the rail, or ask a question and I will read the plant's records."],
+];
+export const REVIEW_LINE: Record<number, string> = {
+  1: "Documents is ready. Review the record and approve to file it.",
+  2: "Production is ready. Review the batch record and approve the release.",
+  3: "Stock and dispatch is ready. Review the lots and approve the dispatch.",
+  4: "Compliance is ready. Review the evidence pack and approve it.",
+};
+export const HOOK_LINE = (fromName: string, toName: string) =>
+  `${fromName} approved. The output has passed to ${toName} - starting now.`;
