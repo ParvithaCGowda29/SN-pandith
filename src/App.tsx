@@ -866,9 +866,7 @@ export default function App() {
           <div className="pane-h" {...paneHeaderProps}>
             <button className="iconbtn sm pane-swap" onClick={() => swapPane("right")} aria-label="Swap the output pane one place left" title="Swap pane left"><SwapIcon /></button>
             <IconBolt size={16} />
-            <div><h2>Output</h2>
-              <div className="sub">{(skill ?? skills[Math.min(expanded ?? 0, skills.length - 1)]).name}{phase === "review" ? " - approval" : ""}</div>
-            </div>
+            <div><h2 className="pane-title">{(skill ?? skills[Math.min(expanded ?? 0, skills.length - 1)]).name}{phase === "review" ? " - approval" : ""}</h2></div>
             <button className="iconbtn sm assistant-hide" style={{ marginLeft: "auto" }} onClick={() => setRightCollapsed(true)} aria-expanded={true} aria-label="Hide output" title="Hide output">
               <IconLayoutSidebarRightCollapse size={14} />
             </button>

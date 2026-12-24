@@ -706,3 +706,6 @@ button.srv-trow:hover { border-color:var(--blue); }
 
 /* The client wordmark keeps its contrast on the dark bar */
 [data-theme="dark"] img.wm-logo { filter: brightness(2.9) saturate(1.05) contrast(.95); }
+
+/* Right pane header carries the selected agent's name, not a generic label */
+.pane-h h2.pane-title { text-transform:none; letter-spacing:-.01em; font-size:14px; font-weight:600; }
