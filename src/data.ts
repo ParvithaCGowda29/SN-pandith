@@ -13,7 +13,7 @@ const H = (name: string, note: string): Step => ({ name, note, mode: "human" });
 export const SKILLS: Skill[] = [
   {
     n: 1,
-    name: "Agent - Documents",
+    name: "Documents",
     icon: "inbox",
     hook: "Every answer names the record it came from",
     subs: [
@@ -25,7 +25,7 @@ export const SKILLS: Skill[] = [
   },
   {
     n: 2,
-    name: "Agent - Production",
+    name: "Production",
     icon: "gauge",
     hook: "The batch record writes itself as the batch runs",
     subs: [
@@ -37,7 +37,7 @@ export const SKILLS: Skill[] = [
   },
   {
     n: 3,
-    name: "Agent - Stock",
+    name: "Stock",
     icon: "truck",
     hook: "One stock pool behind every channel",
     subs: [
@@ -49,7 +49,7 @@ export const SKILLS: Skill[] = [
   },
   {
     n: 4,
-    name: "Agent - Compliance",
+    name: "Compliance",
     icon: "clipcheck",
     hook: "Nothing expires without a warning first",
     subs: [
@@ -236,7 +236,7 @@ export const RECORDS: Record<number, ErpRecordDef> = {
         detail: [{ k: "Version", v: "v1.0, current" }, { k: "Replaced", v: "none, first issue" }, { k: "Signed by", v: "Stores, 06 Nov 26" }, { k: "Overdue", v: "review was due 06 Dec 26" }, { k: "Raised from", v: "purchase order PO/2026/0217" }] },
     ],
     signoff: [
-      { role: "Prepared by", who: "Agent - Documents" },
+      { role: "Prepared by", who: "Documents" },
       { role: "Checked by", who: "QA Head" },
       { role: "Approved by", who: "Managing Director" },
     ],
@@ -263,7 +263,7 @@ export const RECORDS: Record<number, ErpRecordDef> = {
         detail: [{ k: "Version", v: "BMR/0151 v1.8" }, { k: "Dispensed", v: "18 lots, 6 kg short" }, { k: "Signed by", v: "Shift Chemist, 02 Nov 26" }, { k: "Next", v: "deviation DEV/2026/07 with QA" }] },
     ],
     signoff: [
-      { role: "Prepared by", who: "Agent - Production" },
+      { role: "Prepared by", who: "Production" },
       { role: "Checked by", who: "Shift Chemist" },
       { role: "Approved by", who: "Managing Director" },
     ],
@@ -290,7 +290,7 @@ export const RECORDS: Record<number, ErpRecordDef> = {
         detail: [{ k: "Value at MRP", v: "56,000" }, { k: "Last counted", v: "16 Nov 26" }, { k: "Next", v: "destroy, certificate needed" }] },
     ],
     signoff: [
-      { role: "Prepared by", who: "Agent - Stock" },
+      { role: "Prepared by", who: "Stock" },
       { role: "Checked by", who: "Stores In-charge" },
       { role: "Approved by", who: "Managing Director" },
     ],
@@ -317,7 +317,7 @@ export const RECORDS: Record<number, ErpRecordDef> = {
         detail: [{ k: "Number", v: "PLACEHOLDER/DL/0000" }, { k: "Issued by", v: "State licensing authority" }, { k: "Owner", v: "Regulatory" }] },
     ],
     signoff: [
-      { role: "Prepared by", who: "Agent - Compliance" },
+      { role: "Prepared by", who: "Compliance" },
       { role: "Checked by", who: "QA Head" },
       { role: "Approved by", who: "Managing Director" },
     ],
