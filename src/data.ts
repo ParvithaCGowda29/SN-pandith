@@ -13,7 +13,7 @@ const H = (name: string, note: string): Step => ({ name, note, mode: "human" });
 export const SKILLS: Skill[] = [
   {
     n: 1,
-    name: "Agent - Product",
+    name: "Agent - Documents",
     icon: "inbox",
     hook: "Every answer names the record it came from",
     subs: [
@@ -214,7 +214,7 @@ export interface ErpRecordDef {
 
 export const RECORDS: Record<number, ErpRecordDef> = {
   1: {
-    title: "Product and batch record",
+    title: "Document record",
     subtitle: "Every paper in, coded and versioned, against BATCH/2026/0142",
     columns: ["Record", "Type", "Version", "Signed by", "Status"],
     rows: [
@@ -236,7 +236,7 @@ export const RECORDS: Record<number, ErpRecordDef> = {
         detail: [{ k: "Version", v: "v1.0, current" }, { k: "Replaced", v: "none, first issue" }, { k: "Signed by", v: "Stores, 06 Nov 26" }, { k: "Overdue", v: "review was due 06 Dec 26" }, { k: "Raised from", v: "purchase order PO/2026/0217" }] },
     ],
     signoff: [
-      { role: "Prepared by", who: "Agent - Product" },
+      { role: "Prepared by", who: "Agent - Documents" },
       { role: "Checked by", who: "QA Head" },
       { role: "Approved by", who: "Managing Director" },
     ],
