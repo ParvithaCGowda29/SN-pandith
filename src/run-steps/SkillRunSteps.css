@@ -5,3 +5,10 @@
 [data-theme="dark"] .rs-step.running { background:color-mix(in srgb, var(--blue) 18%, transparent); border-color:color-mix(in srgb, var(--blue) 35%, transparent); }
 .rs-step:not(:last-child)::after { content:""; position:absolute; left:16.5px; top:calc(100% - 7px); height:22px; border-left:2px dotted color-mix(in srgb, var(--ink2) 45%, transparent); }
 @keyframes rs-in { from { opacity:0; transform:translateY(4px); } to { opacity:1; transform:none; } }
+
+/* Step name as the heading, its line underneath (matches the rail). */
+.rs-step { align-items: flex-start; }
+.rs-step .rs-t { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+.rs-step .rs-n { font-weight: 700; }
+.rs-step .rs-l { font-size: 12px; color: var(--ink2); }
+.rs-step.done .rs-l { color: var(--ink2); }

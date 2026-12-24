@@ -27,7 +27,7 @@ import { dictationSupported, startDictation, stopDictation, useDictate } from ".
 import Uppy from "@uppy/core";
 import { CoverLetterEditor } from "./editor";
 import { BomGrid } from "./bomgrid";
-import { SKILLS, OUTPUTS, AGENT_ASK, type OutCard, type Skill } from "./data";
+import { SKILLS, OUTPUTS, AGENT_ASK, AGENT_TALK, type OutCard, type Skill } from "./data";
 import { SkillRunSteps } from "./run-steps/SkillRunSteps";
 import { loadRuns, saveRun, statusLabel, type RunStatus } from "./runs";
 
@@ -474,10 +474,14 @@ export default function App() {
   useEffect(() => {
     if (phase !== "running" || !skill) return;
     const t = setTimeout(() => {
+      const talk = AGENT_TALK[skill.n] ?? [];
       if (subIdx < skill.subs.length - 1) {
-        setSubIdx(subIdx + 1);
+        const next = subIdx + 1;
+        setSubIdx(next);
+        if (talk[next]) setMsgs(m => [...m, { who: "ai", text: talk[next] }]);
       } else {
         setPhase("review");
+        if (talk[4]) setMsgs(m => [...m, { who: "ai", text: talk[4] }]);
       }
     }, SUB_SKILL_MS);
     return () => clearTimeout(t);
@@ -901,7 +905,7 @@ export default function App() {
                     return (
                       <div key={stp.name} className={"step" + (st === "done" ? " done" : st === "run" ? " run" : "")}>
                         <div className="si">{st === "done" ? <IconCheck size={12} /> : stp.mode === "human" ? <HumanGateIcon size={13} /> : <img className="bull" src={bullHead} alt="Automated" />}</div>
-                        <div className="st-t"><div className="st-n">{stp.name}</div><div className="st-m">{stp.note}</div></div>
+                        <div className="st-t"><div className="st-n">{sub.name}</div><div className="st-m">{stp.name}</div></div>
                         {st !== "done" && <span className={"chip " + st}>{chips[st]}</span>}
                       </div>
                     );
@@ -929,12 +933,12 @@ export default function App() {
               </div>
             )}
           </div>
-          {skill && phase !== "done" && !FEAT.reviewPanel && (
+          {skill && phase !== "done" && (phase === "review" || !FEAT.reviewPanel) && (
             <div className="actionbar">
               <div className="hk">{phase === "review" ? "Final approval required." : "Automated workflow - no intermediate approvals."}</div>
               {phase === "review" && (
-                <button className="abtn" onClick={approve} title="Approve the quote and send it to the client">
-                  <IconCheck size={16} /> Approve and send quote
+                <button className="abtn" onClick={approve} title="Approve this output and move the batch on">
+                  <IconCheck size={16} /> Approve
                 </button>
               )}
             </div>

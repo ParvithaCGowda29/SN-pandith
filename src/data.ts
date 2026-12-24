@@ -165,3 +165,36 @@ export const AGENT_ASK: Record<number, { q: string; a: string }> = {
   4: { q: "What needs renewing or closing this quarter?",
        a: "The factory licence is due in 7 days. Five audit actions are open, two past their date." },
 };
+
+// What the agent says back as its steps finish: index 0 is the first answer,
+// 1-3 are the turns after Classify, Verify and Retrieve, 4 is the ask at review.
+export const AGENT_TALK: Record<number, string[]> = {
+  1: [
+    "Reading the register. Seven records exist for that batch: five signed and in force, two missing.",
+    "Classified: 148 documents across 6 registers. This batch folder holds its BMR, the MFR, two CoAs, two QC records and one goods receipt note.",
+    "Verified: five records signed and in force, one CoA missing and one goods receipt note on an old version. Nothing has been altered since the last sign-off.",
+    "Retrieval is ready. Every record for BATCH/2026/0142 opens from one search, with the version it was signed on and who signed it.",
+    "The register is complete and the two gaps are listed. Approve and I will file the pack against the batch and hold the release until the missing CoA arrives.",
+  ],
+  2: [
+    "Batch BATCH/2026/0151 is created against BMR/0142 v3.1. 42 lots allocated, three short.",
+    "Dispense list built for 500 kg: 42 lots against the BMR, 3 short and 2 substituted at the same specification.",
+    "The batch manufacturing record is filled step by step to the current step. Nothing is entered after the fact.",
+    "QC: in-process results are inside specification, and the finished goods sample is logged and with the analyst.",
+    "The batch record and the QC sheet are ready for release. Approve and I will sign it into the register with your name on the trail.",
+  ],
+  3: [
+    "Six lots expire before March, 2,14,800 at MRP. Four can move now, two are in quarantine.",
+    "Books against godown: 6 lots disagree. Four are a location error, two are a real shortfall of 240 packs.",
+    "Expiry: the six lots are listed by batch, pack and value, with what each one is worth if it moves this week.",
+    "Trace: every dispatch of this batch is listed by party, invoice and date, from one search.",
+    "Dispatch papers are drafted: invoice, e-way and LR for Distributor A. Approve and they go out with the goods.",
+  ],
+  4: [
+    "The factory licence is due in 7 days. Five audit actions are open, two past their date.",
+    "Register updated: 14 open items across licences, audit actions, deviations and complaints.",
+    "Each open item now has an owner and a date. Two are past their date and both sit with QA.",
+    "Watching: the factory licence is due in 7 days and the GMP renewal in 24. Both will warn before the date, not after.",
+    "The evidence pack is assembled: licence, last audit, closed deviations and the complaint log. Approve and I will file it as the inspection pack.",
+  ],
+};
