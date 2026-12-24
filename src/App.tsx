@@ -182,6 +182,9 @@ export default function App() {
   };
   const [skillIdx, setSkillIdx] = useState(-1);
   const [subIdx, setSubIdx] = useState(0);
+  // Files attached in the chat are only for asking about; they never enter the record or start a run.
+  const [askFiles, setAskFiles] = useState<string[]>([]);
+  const askRef = useRef<HTMLInputElement | null>(null);
   const [phase, setPhase] = useState<Phase>("idle");
   const [expanded, setExpanded] = useState<number | null>(0);
   const [msgs, setMsgs] = useState<Msg[]>([]);
@@ -582,7 +585,7 @@ export default function App() {
     <div className="app">
       {view === "rfq" && (
       <header className="top">
-        <span className="wm-logo" style={{ fontWeight: 700, letterSpacing: "0.02em", color: "var(--ink, #0F1B2D)", border: "1.5px dashed #94A3B8", borderRadius: 8, padding: "4px 10px", fontSize: 13 }}>AYUR MANUFACTURING</span>
+        <span className="wm-logo"><span className="wm-mark" aria-hidden="true" /><span className="wm-txt">Ayur Manufacturing</span></span>
         <div className="top-right">
           <button className="demo-chip as-btn" onClick={() => { setRunsOpen(true); setOpenRunId(null); }}><IconHistory size={13} /> Runs</button>
           <button className="iconbtn" onClick={() => setTheme(theme === "light" ? "dark" : "light")} aria-label="Toggle theme">
@@ -784,11 +787,11 @@ export default function App() {
             {msgs.map((m, i) => (
               <Fragment key={i}>
                 <div className={"msg " + m.who}>
-                  <div><div className="who">{m.who === "ai" ? "Assistant" : "You"}</div><div className="b">{m.text}</div></div>
+                  <div><div className="b">{m.text}</div></div>
                 </div>
                 {i === 0 && m.who === "me" && goalText && (
                   <div className="msg ai">
-                    <div><div className="who">Assistant</div><div className="b gd-b">
+                    <div><div className="b gd-b">
                       <GoalDraft tail={goalText.startsWith(GOAL_PREFIX) ? goalText.slice(GOAL_PREFIX.length) : goalText} />
                     </div></div>
                   </div>
@@ -797,7 +800,7 @@ export default function App() {
             ))}
             {thinking && (
               <div className="msg ai think">
-                <div><div className="who">Assistant</div><div className="b think-b">
+                <div><div className="b think-b">
                   <img className="think-bull" src={bullHead} alt="" />
                   <span className="think-word" key={thinkIdx}>{THINK_WORDS[thinkIdx]}</span>
                   <span className="think-dots" aria-hidden="true"><i /><i /><i /></span>
@@ -807,8 +810,27 @@ export default function App() {
             <div ref={chatEnd} />
           </div>
           {!chatEmpty && phase === "idle" && smartTagsBlock}
+          {askFiles.length > 0 && (
+            <div className="ask-files">
+              {askFiles.map((f, i) => (
+                <span className="ask-file" key={f + i}>
+                  {f}
+                  <button type="button" aria-label={`Remove ${f}`} onClick={() => setAskFiles(a => a.filter((_, j) => j !== i))}>×</button>
+                </span>
+              ))}
+            </div>
+          )}
           <div className="composer">
             <div className="composer-pill">
+              <button type="button" className="plusb" aria-label="Attach a file to ask about it" onClick={() => askRef.current?.click()}>
+                <span aria-hidden="true">+</span>
+              </button>
+              <input ref={askRef} type="file" multiple hidden
+                onChange={e => {
+                  const names = Array.from(e.target.files ?? []).map(f => f.name);
+                  if (names.length) setAskFiles(a => [...a, ...names]);
+                  e.target.value = "";
+                }} />
               {listening ? (
                 <div className="wave" aria-live="polite">
                   {dic.levels.map((v, i) => <span key={i} className="wbar" style={{ height: `${6 + v * 24}px` }} />)}
@@ -849,7 +871,7 @@ export default function App() {
               <IconLayoutSidebarRightCollapse size={14} />
             </button>
           </div>
-          <div className="pane-b">
+          <div className="pane-b erp-host">
             {!skill && (
               <>
                 {files.length > 0 && (
@@ -866,12 +888,12 @@ export default function App() {
                 )}
               </>
             )}
-            {skill && FEAT.reviewPanel && skill.n <= 10 && phase === "running" && (
+            {skill && FEAT.reviewPanel && skill.n <= 10 && phase !== "idle" && (
               // Skills 1-10 running output (her 24 Nov wireframes): her step labels,
               // one by one, Status Mark circles linked by a dotted line, green on done.
               <SkillRunSteps skillNo={skill.n} subIdx={subIdx} />
             )}
-                        <ErpRecord agentNo={(skill ?? skills[Math.min(expanded ?? 0, skills.length - 1)]).n} revealed={phase === "running" ? subIdx : 3} phase={phase} />
+                        <ErpRecord agentNo={(skill ?? skills[Math.min(expanded ?? 0, skills.length - 1)]).n} revealed={phase === "running" ? subIdx : 3} phase={phase} onAsk={sendChat} />
             {phase === "done" && (
               <div className="ocard"><h3><span className="oi"><IconCheck size={15} /></span>Run complete</h3>
                 <div className="kv"><span className="k">Approved by</span><span className="v" style={{ color: "var(--blue)" }}>Managing Director</span></div>

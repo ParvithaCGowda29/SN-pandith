@@ -7,7 +7,7 @@
 .erp-chip.on { background:var(--bluefill); color:var(--blueink); border-color:var(--bluefill); }
 .erp-scroll { border:1px solid var(--line); border-radius:10px; overflow:auto; max-height:none; }
 .erp-table { width:100%; border-collapse:collapse; font-size:11.5px; table-layout:auto; }
-.erp-table th { position:sticky; top:0; background:color-mix(in srgb, var(--blue) 8%, var(--card)); text-align:left; font-size:10.5px; text-transform:uppercase; letter-spacing:.04em; color:var(--ink2); padding:7px 8px; border-bottom:1px solid var(--line); white-space:nowrap; }
+.erp-table th { position:sticky; top:0; background:#EAF3FA; color:#0F1B2D; text-align:left; font-size:10.5px; text-transform:uppercase; letter-spacing:.04em; color:var(--ink2); padding:7px 8px; border-bottom:1px solid var(--line); white-space:nowrap; }
 .erp-table td { padding:6px 8px; border-bottom:1px solid var(--line); color:var(--ink); vertical-align:top; white-space:nowrap; }
 .erp-table td.wrap, .erp-table th.wrap { white-space:normal; }
 .erp-table tr:last-child td { border-bottom:0; }
@@ -31,3 +31,43 @@
 .erp-sign-r:first-of-type { border-top:0; }
 .erp-sign-r .k { color:var(--ink2); }
 .erp-sign-r .v { font-weight:600; color:var(--ink); }
+
+/* Search + filters sit on one line above the grid */
+.erp-bar { display:flex; flex-direction:column; gap:8px; }
+.erp-search { display:flex; align-items:center; gap:6px; border:1px solid var(--line); border-radius:8px; padding:0 9px; background:var(--card); }
+.erp-search-ico { color:var(--ink2); font-size:13px; }
+.erp-search input { flex:1; border:0; outline:0; background:transparent; color:var(--ink); font:inherit; font-size:12.5px; padding:7px 0; }
+.erp-search:focus-within { border-color:var(--blue); }
+
+/* A row opens in place: versions and lineage */
+.erp-row { cursor:pointer; }
+.erp-row:hover td { background:color-mix(in srgb, var(--blue) 5%, transparent); }
+.erp-row.open td { background:color-mix(in srgb, var(--blue) 8%, transparent); }
+.erp-detail td { background:var(--soft2); padding:0; }
+.erp-detail-in { padding:10px 12px 12px; }
+.erp-detail-h { font-size:12px; font-weight:700; margin-bottom:6px; }
+.erp-detail-r { display:flex; gap:12px; padding:4px 0; border-top:1px dashed var(--line); font-size:12px; }
+.erp-detail-r:first-of-type { border-top:0; }
+.erp-detail-r .k { color:var(--ink2); min-width:86px; }
+.erp-detail-r .v { color:var(--ink); }
+.erp-sign-r .v.dash { color:var(--ink2); font-weight:400; }
+
+/* The record fills the pane: the table scrolls inside it, sign-off stays at the foot */
+.pane-b.erp-host { display:flex; flex-direction:column; overflow:hidden; }
+.pane-b.erp-host > .runsteps { flex:none; }
+.pane-b.erp-host > .erp { flex:1; min-height:0; }
+.erp .erp-scroll { flex:1; min-height:0; overflow:auto; }
+
+/* Recent batches: start with a click instead of typing */
+.erp-recent { display:flex; align-items:center; gap:6px; flex-wrap:wrap; }
+.erp-recent-l { font-size:11px; text-transform:uppercase; letter-spacing:.06em; color:var(--ink2); }
+.erp-batch { font:600 11.5px/1 inherit; padding:4px 8px; border-radius:6px; border:1px solid var(--line); background:var(--soft2); color:var(--blue); cursor:pointer; }
+.erp-batch:hover { border-color:var(--blue); }
+
+/* Compact chrome so the grid keeps the height */
+.erp-sign { padding:8px 12px; }
+.erp-sign-r { padding:3px 0; }
+.erp { gap:8px; }
+.erp-scroll { min-height:200px; }
+.erp-batch { font-size:10.5px; padding:3px 7px; }
+html[data-theme="dark"] .erp-table th { background:#16263E; color:#E6EDF7; }
