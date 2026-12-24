@@ -13,7 +13,7 @@ export type Tone = 'ok' | 'warn' | 'bad' | 'info' | 'mute'
 
 export type Cell = string | { text: string; badge: Tone }
 
-export type Step = { id: string; label: string; note?: string }
+export type Step = { id: string; label: string; line: string }
 
 export type Msg = { from: 'md' | 'ai'; text: string; chips?: string[] }
 
@@ -67,10 +67,10 @@ export const DOCUMENTS: Workflow = {
   tabs: ['Document', 'Versions', 'Missing'],
   askPlaceholder: 'Ask about documents, batches or licences…',
   steps: [
-    { id: 's1', label: 'Search the register', note: '148 records' },
-    { id: 's2', label: 'Open the record', note: 'BMR/0142' },
-    { id: 's3', label: 'Check sign-off and version', note: 'v3.1' },
-    { id: 's4', label: 'File the missing papers', note: '2 open' },
+    { id: 'intake', label: 'Intake', line: 'every paper in, coded and versioned' },
+    { id: 'classify', label: 'Classify', line: 'what it is, which product, which batch' },
+    { id: 'verify', label: 'Verify', line: 'signed, current, and what is missing' },
+    { id: 'retrieve', label: 'Retrieve', line: 'any record and its lineage in one search' },
   ],
   messages: [
     { from: 'md', text: 'Find everything we hold for batch BATCH/2026/0142, and tell me what is missing before it can be released.' },
@@ -83,10 +83,10 @@ export const DOCUMENTS: Workflow = {
   progress: {
     title: 'Checked 148 controlled documents and 42 lot records',
     rows: [
-      { label: 'Register searched', detail: '148 documents, 6 registers' },
-      { label: 'Records matched', detail: 'BMR, MFR, 2 CoA, 2 QC, 1 GRN' },
-      { label: 'Signed and in force', detail: 'Production and QA, 12-12-2026', tone: 'ok' },
-      { label: 'Missing', detail: 'CoA for GRN/2026/1188 · calibration B-04', tone: 'bad' },
+      { label: 'Intake', detail: '148 documents in 6 registers', tone: 'ok' },
+      { label: 'Classify', detail: 'BMR, MFR, 2 CoA, 2 QC, 1 GRN', tone: 'ok' },
+      { label: 'Verify', detail: '5 signed and in force · 2 missing', tone: 'bad' },
+      { label: 'Retrieve', detail: 'Batch record and its lineage opened', tone: 'info' },
     ],
   },
   approval: {
@@ -171,10 +171,10 @@ export const PRODUCTION: Workflow = {
   tabs: ['Batch record', 'QC', 'Yield'],
   askPlaceholder: 'Ask about a batch, a lot or a yield…',
   steps: [
-    { id: 's1', label: 'Allocate herb lots', note: '42 lots' },
-    { id: 's2', label: 'Weigh and dispense', note: 'done' },
-    { id: 's3', label: 'Manufacture and check', note: '4 of 6 h' },
-    { id: 's4', label: 'QC release', note: 'waiting' },
+    { id: 'dispense', label: 'Dispense', line: 'raw material weighed and issued against the batch' },
+    { id: 'record', label: 'Record', line: 'the batch manufacturing record, step by step' },
+    { id: 'test', label: 'Test', line: 'in-process and finished QC against specification' },
+    { id: 'release', label: 'Release', line: 'the QA decision with its sign-off trail' },
   ],
   messages: [
     { from: 'md', text: 'Start the next Chyawanprash batch, 500 kg, on the same batch record.' },
@@ -191,10 +191,10 @@ export const PRODUCTION: Workflow = {
   progress: {
     title: 'Batch BATCH/2026/0151 · Chyawanprash 500 kg',
     rows: [
-      { label: 'Weighing', detail: '42 of 42 lots weighed', tone: 'ok' },
-      { label: 'Dispensing', detail: 'closed at 07:20 by Store Keeper', tone: 'ok' },
-      { label: 'Extraction', detail: '4 h of 6 h · 78 degrees', tone: 'info' },
-      { label: 'In-process checks', detail: '3 of 5 done · all within limit', tone: 'info' },
+      { label: 'Dispense', detail: '42 of 42 lots weighed and issued at 07:20', tone: 'ok' },
+      { label: 'Record', detail: 'batch record step 6 of 9 · extraction 4 h of 6 h', tone: 'info' },
+      { label: 'Test', detail: '3 of 5 in-process checks done · all in limit', tone: 'info' },
+      { label: 'Release', detail: 'not started · waits on Test', tone: 'mute' },
     ],
   },
   approval: {
@@ -267,10 +267,10 @@ export const STOCK: Workflow = {
   tabs: ['Expiry', 'Channels', 'Orders'],
   askPlaceholder: 'Ask about stock, expiry or an order…',
   steps: [
-    { id: 's1', label: 'Scan expiry buckets', note: '6 lots' },
-    { id: 's2', label: 'Split stock by channel', note: '3 channels' },
-    { id: 's3', label: 'Match open orders', note: '34 orders' },
-    { id: 's4', label: 'Recall check', note: 'clear' },
+    { id: 'reconcile', label: 'Reconcile', line: 'the books against the godown' },
+    { id: 'expiry', label: 'Expiry', line: 'what is near expiry, and what to do with it' },
+    { id: 'trace', label: 'Trace', line: 'which batch went to which party, in one search' },
+    { id: 'dispatch', label: 'Dispatch', line: 'orders out with the invoice and the paperwork' },
   ],
   messages: [
     { from: 'md', text: 'What expires before March, and what can we still ship this week?' },
@@ -287,10 +287,10 @@ export const STOCK: Workflow = {
   progress: {
     title: 'Scanned 62 batches, 3 channels and 34 open orders',
     rows: [
-      { label: 'Expiry buckets', detail: '6 lots before March', tone: 'warn' },
-      { label: 'Channel split', detail: 'own pharmacy, retail, contract', tone: 'ok' },
-      { label: 'Orders matched', detail: '34 open · 12 shippable today', tone: 'ok' },
-      { label: 'Recall check', detail: 'no lot under recall', tone: 'ok' },
+      { label: 'Reconcile', detail: 'books 5,208 units · godown 5,196 · 12 short', tone: 'warn' },
+      { label: 'Expiry', detail: '6 lots before March · ₹2,14,800 at MRP', tone: 'warn' },
+      { label: 'Trace', detail: '62 batches traced · no lot under recall', tone: 'ok' },
+      { label: 'Dispatch', detail: '34 open orders · 12 shippable today', tone: 'ok' },
     ],
   },
   approval: {
@@ -360,10 +360,10 @@ export const COMPLIANCE: Workflow = {
   tabs: ['Licences', 'Audit', 'Renewals'],
   askPlaceholder: 'Ask about a licence, an audit or a renewal…',
   steps: [
-    { id: 's1', label: 'Check the licence register', note: '7 licences' },
-    { id: 's2', label: 'Open audit actions', note: '5 open' },
-    { id: 's3', label: 'Build the renewal calendar', note: 'next 100 days' },
-    { id: 's4', label: 'File the missing record', note: '1 missing' },
+    { id: 'register', label: 'Register', line: 'every licence, audit action, deviation and complaint' },
+    { id: 'assign', label: 'Assign', line: 'an owner and a date on each' },
+    { id: 'watch', label: 'Watch', line: 'a warning before the date, not after' },
+    { id: 'evidence', label: 'Evidence', line: 'the pack an inspector asks for' },
   ],
   messages: [
     { from: 'md', text: 'What needs renewing or closing this quarter?' },
@@ -380,10 +380,10 @@ export const COMPLIANCE: Workflow = {
   progress: {
     title: 'Read 7 licences, 5 audit actions and 148 controlled documents',
     rows: [
-      { label: 'Licences checked', detail: '6 valid · 1 due for renewal', tone: 'warn' },
-      { label: 'Audit actions', detail: '5 open · 2 past due', tone: 'bad' },
-      { label: 'Renewal calendar', detail: '4 dates in the next 100 days', tone: 'info' },
-      { label: 'Missing record', detail: 'SOP/QA/044 · no record this year', tone: 'bad' },
+      { label: 'Register', detail: '7 licences · 5 audit actions · 2 deviations', tone: 'ok' },
+      { label: 'Assign', detail: 'every open action has an owner and a date', tone: 'ok' },
+      { label: 'Watch', detail: '1 licence due in 7 days · 2 actions past due', tone: 'bad' },
+      { label: 'Evidence', detail: 'inspection pack 9 of 11 documents ready', tone: 'warn' },
     ],
   },
   approval: {

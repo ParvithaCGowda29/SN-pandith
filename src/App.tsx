@@ -137,8 +137,10 @@ export default function App() {
                     return (
                       <div className={`step ${state}`} key={s.id}>
                         <div className="dot">{state === 'done' ? '✓' : ''}</div>
-                        <span>{s.label}</span>
-                        <span className="s">{s.note}</span>
+                        <div className="grow">
+                          <div className="lbl">{s.label}</div>
+                          <div className="note">{s.line}</div>
+                        </div>
                       </div>
                     )
                   })}
@@ -148,7 +150,7 @@ export default function App() {
               <>
                 <div className="lbl2" style={{ marginTop: 4 }}>This run</div>
                 <div className="steps">
-                  <div className="step todo"><div className="dot" /><span>Pick a workflow to start</span><span className="s">4 available</span></div>
+                  <div className="step todo"><div className="dot" /><div className="grow"><div className="lbl">Pick a workflow to start</div><div className="note">four agents, four steps each</div></div></div>
                 </div>
               </>
             )}
