@@ -704,9 +704,5 @@ button.srv-trow:hover { border-color:var(--blue); }
 .sub-row.act .mode .tick { color:#fff; opacity:.5; }
 .sub-row.act .mode .tick.on { opacity:1; }
 
-/* BuLL mark follows the client palette (maroon, not blue) */
-.bull, .ce-bull img { filter: grayscale(1) sepia(1) saturate(2.6) hue-rotate(288deg) brightness(.55) contrast(1.08); }
-[data-theme="dark"] .bull, [data-theme="dark"] .ce-bull img { filter: grayscale(1) sepia(1) saturate(2.2) hue-rotate(300deg) brightness(1.15) contrast(.95); }
-
 /* The client wordmark keeps its contrast on the dark bar */
 [data-theme="dark"] img.wm-logo { filter: brightness(2.9) saturate(1.05) contrast(.95); }
