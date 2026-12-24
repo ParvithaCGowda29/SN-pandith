@@ -678,7 +678,6 @@ export default function App() {
         <section className={"pane rail" + (railMini ? " mini" : "")} style={{ order: paneOrder.indexOf("rail") }} data-layout-pane="rail">
           <div className="rail-h" {...paneHeaderProps}>
             {!railMini && <button className="iconbtn sm pane-swap" onClick={() => swapPane("rail")} aria-label="Swap the workflow pane one place left" title="Swap pane left"><SwapIcon /></button>}
-            {!railMini && <h2>Agents</h2>}
             <button className="iconbtn sm pane-collapse" onClick={() => setRailMini(!railMini)} aria-expanded={!railMini}
               aria-label={railMini ? "Expand navigation" : "Collapse navigation"} title={railMini ? "Expand navigation" : "Collapse navigation"}>
               {railMini ? <IconLayoutSidebarLeftExpand size={14} /> : <IconLayoutSidebarLeftCollapse size={14} />}
